@@ -1,0 +1,27 @@
+{
+  "name": "friends.dev",
+  "version": "0.1.0",
+  "description": "Live multiplayer for your localhost app — colorful cursors for people and their coding agents (Claude Code, Codex, Cursor).",
+  "type": "module",
+  "bin": {
+    "friends": "bin/cli.mjs"
+  },
+  "files": [
+    "bin",
+    "server",
+    "client",
+    "NOTICE.md"
+  ],
+  "scripts": {
+    "start": "node bin/cli.mjs start",
+    "demo": "node bin/cli.mjs start --page demo/index.html --bots",
+    "demo:app": "python3 -m http.server 5173 --directory demo"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "license": "MIT"
+}

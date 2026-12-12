@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Friends.dev</title>
+<!-- Refine design system, served by the local helper (client/design/refine.css). -->
+<link rel="stylesheet" href="/design/refine.css" />
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--page-bg); color: var(--c-text);
+    font: 400 14px/1.5 var(--font); -webkit-font-smoothing: antialiased;
+    display: flex; justify-content: center; padding: 64px 16px; }
+  /* sections arrive with transitions.dev 18 texts reveal (.t-reveal, staggered) */
+  main { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 16px; }
+  header { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
+  .logo { width: 36px; height: 36px; position: relative; }
+  .logo svg { position: absolute; width: 18px; height: 18px; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.2)); }
+  .logo svg path { stroke: #fff; stroke-width: 1.5; stroke-linejoin: round; }
+  h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.3px; }
+  .room { font-size: 13px; color: var(--c-text-mut); display: flex; align-items: center; gap: 6px; }
+  .live { width: 7px; height: 7px; border-radius: 50%; background: var(--c-success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-success) 18%, transparent); }
+  section { background: var(--surface); border-radius: 14px; box-shadow: var(--panel-shadow); padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+  h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  p { margin: 0; color: var(--c-text-mut); font-size: 13px; }
+  .step { display: flex; gap: 12px; }
+  .num { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--c-field-bg);
+    font-size: 12px; font-weight: 600; color: var(--c-text-mut); margin-top: 1px; }
+  .step > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; gap: 6px; }
+  code { flex: 1; min-width: 0; padding: 9px 11px; border-radius: 8px; background: var(--c-field-bg);
+    font: 400 12px/16px var(--font-mono); white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .btn-blue { padding: 0 14px; text-decoration: none; }
+  .people { display: flex; flex-direction: column; gap: 2px; }
+  .person { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 13px; }
+  .person .av { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 10.5px; font-weight: 600; }
+  .person .sub { color: var(--c-text-mut); }
+  .empty { color: var(--c-text-faint); font-size: 13px; }
+  .bm { cursor: grab; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+  const CFG = /*__CONFIG__*/null;
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const ARROW = "M3.2 2.4l13.6 6.1c.7.3.6 1.3-.1 1.5l-5.5 1.5c-.3.1-.6.3-.7.7l-1.6 5.4c-.2.7-1.2.8-1.5.1L2.4 3.2c-.3-.6.3-1.1.8-.8z";
+  const logo = ["#ff4d6d", "#0071e2", "#1fb25a"].map((c, i) =>
+    `<svg viewBox="0 0 20 20" style="left:${[0, 14, 6][i]}px;top:${[2, 8, 18][i]}px"><path d="${ARROW}" fill="${c}"/></svg>`).join("");
+  const snippet = `<script src="${CFG.helper}/mp.js" defer><\/script>`;
+  const bookmarklet = `javascript:(()=>{const s=document.createElement('script');s.src='${CFG.helper}/mp.js';document.documentElement.appendChild(s)})()`;
+  const pro = () => `<a href="${esc(CFG.upgrade)}" target="_blank" rel="noopener" style="color:var(--c-blue)">Pro or Business</a>`;
+  function reachText() {
+    const reach = CFG.reach || (CFG.cloud ? "cloud" : "network");
+    if (reach === "cloud") return "Cloud room: works from anywhere, and stays open for teammates if you stop.";
+    if (reach === "anywhere") return `Works from any network, through a Cloudflare tunnel, while Friends.dev runs here. The link changes each time you start. For the same link every time, open after you stop, use a cloud room: <b>--cloud</b> (${pro()}).`;
+    if (reach === "starting") return "Opening a Cloudflare tunnel so this link works from anywhere…";
+    return `Same network only. To invite from anywhere, start without <b>--no-tunnel</b>, or use a cloud room: <b>--cloud</b> (${pro()}).`;
+  }
+  // The tunnel's address arrives a few seconds after start.
+  if (CFG.reach === "starting") setTimeout(() => location.reload(), 3000);
+  const copyBtn = (text) => `<button class="btn-blue" data-copy="${esc(text)}"><span>Copy</span></button>`;
+
+  // The room key travels in the link's #fragment; keep it in the command.
+  const inviteHere = location.origin + location.pathname.replace(/\/$/, "") + location.hash;
+  const app = document.getElementById("app");
+  app.innerHTML = `
+    <header>
+      <div class="logo">${logo}</div>
+      <div>
+        <h1>Friends.dev</h1>
+        <div class="room"><span class="live"></span>Room ${esc(CFG.viewingRoom || CFG.room)}</div>
+      </div>
+    </header>
+    ${CFG.viewingRoom && (CFG.viewingRoom !== CFG.room || !CFG.helper) ? `
+    <section>
+      <h2>You're invited</h2>
+      <p>Open a terminal in your copy of the project and run:</p>
+      <div class="row"><code>npx friends.dev join ${esc(inviteHere)}</code>${copyBtn("npx friends.dev join " + inviteHere)}</div>
+      <p>Then open your app — your cursor and your agent's cursor show up for everyone.</p>
+    </section>` : `
+    <section>
+      <div class="step"><span class="num">1</span><div>
+        <h2>Open your app</h2>
+        <p>The overlay is added to your page automatically. If your app has no <b>index.html</b>, paste this into its HTML (dev only):</p>
+        <div class="row"><code>${esc(snippet)}</code>${copyBtn(snippet)}</div>
+        <p>Or drag this to your bookmarks bar and click it on any localhost page: <a class="btn-blue bm" href="${esc(bookmarklet)}">Friends.dev</a></p>
+      </div></div>
+    </section>
+    <section>
+      <div class="step"><span class="num">2</span><div>
+        <h2>Invite teammates</h2>
+        <p>They run this in their own copy of the project, with their own Claude Code, Codex or Cursor:</p>
+        <div class="row"><code>${esc(CFG.joinCmd)}</code>${copyBtn(CFG.joinCmd)}</div>
+        <p>${reachText()}</p>
+      </div></div>
+    </section>
+    <section>
+      <div class="step"><span class="num">3</span><div>
+        <h2>Let agents steer their cursor <span style="font-weight:400;color:var(--c-text-faint)">optional</span></h2>
+        <p>Agent cursors already follow file edits. Add the MCP server so an agent can point at elements, post status and see who's editing what:</p>
+        <div class="row"><code>claude mcp add friends -- npx friends.dev mcp --agent claude</code>${copyBtn("claude mcp add friends -- npx friends.dev mcp --agent claude")}</div>
+        <div class="row"><code>codex mcp add friends -- npx friends.dev mcp --agent codex</code>${copyBtn("codex mcp add friends -- npx friends.dev mcp --agent codex")}</div>
+      </div></div>
+    </section>
+    <section>
+      <h2>In the room</h2>
+      <div class="people" id="people"><span class="empty">Nobody yet — open your app.</span></div>
+    </section>`}
+  `;
+  [...app.children].forEach((el, i) => { el.classList.add("t-reveal"); el.style.setProperty("--d", i); });
+  app.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-copy]");
+    if (!b) return;
+    navigator.clipboard?.writeText(b.dataset.copy);
+    // transitions.dev 04 text states swap
+    b.innerHTML = '<span class="t-swap-in">Copied</span>';
+    setTimeout(() => (b.innerHTML = '<span class="t-swap-in">Copy</span>'), 1400);
+  });
+
+  async function poll() {
+    const el = document.getElementById("people");
+    if (!el) return;
+    try {
+      const w = await (await fetch("/who")).json();
+      const agentsBy = new Map(w.agents.map((a) => [a.who.split("'s ")[0], a]));
+      el.innerHTML = w.people.length ? w.people.map((p) => {
+        const a = agentsBy.get(p.name);
+        const line = a ? `${esc(a.who.split("'s ")[1])} · ${esc(a.message || (a.state === "editing" ? "editing " : "") + (a.file || a.state))}` : esc(p.agent || "");
+        return `<div class="person"><span class="av" style="background:${/^#[0-9a-f]{6}$/i.test(p.color) ? p.color : "#0071e2"}">${esc(p.name.slice(0, 2).toUpperCase())}</span>
+          <span>${esc(p.name)} <span class="sub">${line ? "· " + line : ""}</span></span></div>`;
+      }).join("") : `<span class="empty">Nobody yet — open your app.</span>`;
+    } catch {}
+    setTimeout(poll, 2000);
+  }
+  poll();
+</script>
+</body>
+</html>

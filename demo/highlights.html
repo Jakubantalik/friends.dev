@@ -1,0 +1,1163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Agent highlight variants</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Roboto+Mono:wght@500&display=swap" rel="stylesheet" />
+<style>
+  /* transitions.dev Refine tokens, as in client/mp.js */
+  :root {
+    --c-text: #17181c; --c-text-mut: #676767; --c-text-faint: #979797;
+    --c-blue: #0071e2; --c-field-bg: rgba(238,238,239,0.51); --c-line: #f0f0f0;
+    --bg: #eeeeee; --surface: #fff; --stage: #f6f6f4; --sample: #fff;
+    --sample-shadow: 0 0 0 1px rgba(0,0,0,0.05), 0 6px 24px rgba(0,0,0,0.05);
+    --btn-bg: #17181c; --btn-text: #fff;
+    --shadow-btn: 0 0 0 1px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.06);
+    --panel-shadow: 0 0 0 1px rgba(0,0,0,0.08), 0 2px 6px 0 rgba(0,0,0,0.05), 0 4px 42px 0 rgba(0,0,0,0.06);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --mono: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  [data-theme="dark"] {
+    --c-text: #fbfbfb; --c-text-mut: #9a9a9a; --c-text-faint: #7d7d7d; --c-blue: #3b9bff;
+    --c-field-bg: rgba(255,255,255,0.05); --c-line: #262626;
+    --bg: #121212; --surface: #1b1b1b; --stage: #141414; --sample: #202020;
+    --sample-shadow: 0 0 0 1px rgba(255,255,255,0.06), 0 6px 24px rgba(0,0,0,0.3);
+    --btn-bg: #fbfbfb; --btn-text: #17181c;
+    --shadow-btn: 0 0 0 1px rgba(255,255,255,0.08), 0 1px 2px rgba(0,0,0,0.3);
+    --panel-shadow: 0 2px 6px rgba(0,0,0,0.05), 0 4px 42px rgba(0,0,0,0.28), inset 0 0 0 1px rgba(255,255,255,0.06);
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--c-text);
+    font: 400 14px/1.5 "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased;
+    padding: 40px 16px 64px; }
+  .wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+
+  .top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; padding: 0 4px; }
+  .top h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.3px; }
+  .top p { margin: 4px 0 0; color: var(--c-text-mut); font-size: 13px; max-width: 460px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 16px; }
+  .ctl { display: flex; flex-direction: column; gap: 6px; }
+  .ctl > span { font-size: 12px; font-weight: 500; color: var(--c-text-mut); }
+  .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--c-field-bg); box-shadow: inset 0 0 0 1px var(--c-line); }
+  .seg button { height: 30px; border: none; border-radius: 8px; background: transparent; cursor: pointer; padding: 0 12px;
+    font: 500 12px/1 inherit; font-family: inherit; color: var(--c-text-mut); white-space: nowrap;
+    transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease; }
+  .seg button:hover { color: var(--c-text); }
+  .seg button[aria-checked="true"] { background: var(--surface); color: var(--c-text); box-shadow: var(--shadow-btn); }
+  .swatches { display: flex; align-items: center; gap: 8px; height: 34px; }
+  .sw { width: 22px; height: 22px; border-radius: 50%; border: none; padding: 0; cursor: pointer; background: var(--c);
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.08); transition: transform 200ms var(--ease), box-shadow 150ms ease; }
+  .sw:hover { transform: scale(1.1); }
+  .sw[aria-checked="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--c); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+  .tile { background: var(--surface); border-radius: 14px; box-shadow: var(--panel-shadow); padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .tile header { display: flex; align-items: baseline; gap: 8px; padding: 0 2px; }
+  .tile .num { font: 500 11px/1 var(--mono); color: var(--c-text-faint); }
+  .tile .from { margin-left: auto; font-size: 11.5px; color: var(--c-text-faint); white-space: nowrap; }
+  .tile h2 { margin: 0; font-size: 13.5px; font-weight: 600; }
+  .tile .desc { margin: -4px 0 0; padding: 0 2px; font-size: 12.5px; color: var(--c-text-mut); }
+  .stage { position: relative; height: 250px; border-radius: 10px; background: var(--stage); overflow: hidden;
+    display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--c-line); }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+  /* the same small sample UI in every tile */
+  .sample { width: 232px; background: var(--sample); border-radius: 14px; box-shadow: var(--sample-shadow); padding: 16px;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .s-top { display: flex; align-items: center; gap: 8px; }
+  .s-icon { width: 28px; height: 28px; border-radius: 8px; background: var(--c-field-bg); box-shadow: inset 0 0 0 1px var(--c-line);
+    display: grid; place-items: center; color: var(--c-text-mut); }
+  .s-badge { font-size: 11px; font-weight: 500; color: var(--c-text-mut); }
+  .sample h3 { margin: 2px 0 0; font-size: 16px; font-weight: 600; letter-spacing: -0.2px; line-height: 1.25; }
+  .sample p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--c-text-mut); }
+  .sample button { margin-top: 4px; height: 30px; padding: 0 13px; border: none; border-radius: 999px; background: var(--btn-bg); color: var(--btn-text);
+    font: 500 12.5px/1 inherit; font-family: inherit; cursor: default; }
+
+  .foot { padding: 0 4px; font-size: 12px; color: var(--c-text-faint); }
+
+  /* tweakable tile + tweak panel */
+  :root { --accent: #e64fd6; --track: rgba(127,127,127,0.2); }
+  .tile.tweakable { cursor: pointer; transition: box-shadow 0.18s ease; }
+  .tile.tweakable:focus-visible { outline: none; box-shadow: var(--panel-shadow), 0 0 0 2px var(--c-blue); }
+  .tile.tweakable[aria-expanded="true"] { box-shadow: var(--panel-shadow), 0 0 0 2px var(--accent); }
+  .tw-chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; align-self: center; border-radius: 999px;
+    background: var(--c-field-bg); box-shadow: inset 0 0 0 1px var(--c-line); color: var(--c-text-mut); font-size: 11px; font-weight: 500;
+    transition: color 0.14s ease, background 0.14s ease; }
+  .tile.tweakable:hover .tw-chip, .tile.tweakable[aria-expanded="true"] .tw-chip { color: var(--c-text); background: var(--surface); box-shadow: var(--shadow-btn); }
+
+  .tw { position: fixed; top: 16px; right: 16px; z-index: 10; width: min(312px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+    display: flex; flex-direction: column; background: var(--surface); border-radius: 14px; box-shadow: var(--panel-shadow);
+    opacity: 0; transform: translateX(8px) scale(0.98); transform-origin: top right; visibility: hidden; pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.22s var(--ease), visibility 0s linear 0.22s; }
+  .tw.left { right: auto; left: 16px; transform: translateX(-8px) scale(0.98); transform-origin: top left; }
+  .tw.open { opacity: 1; transform: none; visibility: visible; pointer-events: auto; transition: opacity 0.16s ease, transform 0.22s var(--ease), visibility 0s; }
+  .tw-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--c-line); }
+  .tw-head .num { font: 500 11px/1 var(--mono); color: var(--c-text-faint); }
+  .tw-head b { font-size: 13px; font-weight: 600; }
+  .tw-x { margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; border: none; border-radius: 8px; background: transparent;
+    color: var(--c-text-mut); cursor: pointer; transition: background 0.14s ease, color 0.14s ease; }
+  .tw-x:hover { background: var(--c-field-bg); color: var(--c-text); }
+  .tw-body { overflow: auto; padding: 2px 16px 14px; overscroll-behavior: contain; }
+  .tw-sec { display: flex; align-items: baseline; gap: 6px; margin: 14px 0 4px; font-size: 12px; font-weight: 600; }
+  .tw-sec small { font-size: 11px; font-weight: 400; color: var(--c-text-faint); }
+  .tw-row { display: grid; grid-template-columns: 68px 1fr 56px; align-items: center; gap: 10px; min-height: 30px; transition: opacity 0.16s ease; }
+  .tw-row.off { opacity: 0.4; }
+  .tw-row[hidden], .tw-sec[hidden] { display: none; }
+  .tw-row label { font-size: 12px; color: var(--c-text-mut); white-space: nowrap; }
+  .tw-row output { font: 500 11px/1 var(--mono); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--c-text-faint); }
+  .tw-row output.changed { color: var(--c-text); }
+  .tw-row .seg { grid-column: 2 / 4; justify-self: start; }
+  .tw-row.wide { grid-template-columns: 1fr; }
+  .tw-row.wide label { display: none; }
+  .tw-row.wide .seg { grid-column: 1 / -1; }
+  .tw-row .seg button { height: 24px; padding: 0 8px; font-size: 11.5px; }
+  .tw input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; margin: 0; background: transparent; cursor: pointer; --p: 50%; }
+  .tw input[type="range"]:focus-visible { outline: none; }
+  .tw input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--p), var(--track) var(--p)); }
+  .tw input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #fff;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.14), 0 1px 3px rgba(0,0,0,0.18); transition: transform 0.12s ease, box-shadow 0.12s ease; }
+  .tw input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.15); }
+  .tw input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1px rgba(0,0,0,0.14), 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .tw input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--track); }
+  .tw input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+  .tw input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border: none; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.14), 0 1px 3px rgba(0,0,0,0.18); }
+  .tw-foot { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--c-line); }
+  .tw-foot button { flex: 1; height: 30px; border: none; border-radius: 8px; cursor: pointer; font: 500 12px/1 inherit; font-family: inherit;
+    background: var(--c-field-bg); box-shadow: inset 0 0 0 1px var(--c-line); color: var(--c-text); transition: background 0.14s ease, transform 0.12s ease; }
+  .tw-foot button:active { transform: scale(0.97); }
+  .tw-foot button.primary { background: var(--btn-bg); color: var(--btn-text); box-shadow: none; }
+  @media (prefers-reduced-motion: reduce) { .tw, .tw.left, .tw.open { transform: none; } }
+  @media (max-width: 520px) { body { padding-top: 24px; } .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Agent highlight</h1>
+      <p>09 as it was, and four takes built from it. The new ones use small corner handles like 07, a touch stronger. Same card in every tile, tinted with the owner's cursor color. 15–18 lay a futuristic subpixel screen under 13. Click 13 or 15–18 to tweak.</p>
+    </div>
+    <div class="controls">
+      <div class="ctl"><span>Target</span>
+        <div class="seg" role="radiogroup" aria-label="Target" data-ctl="target">
+          <button role="radio" data-v="card" aria-checked="true">Card</button>
+          <button role="radio" data-v="headline" aria-checked="false">Headline</button>
+          <button role="radio" data-v="button" aria-checked="false">Button</button>
+        </div>
+      </div>
+      <div class="ctl"><span>State</span>
+        <div class="seg" role="radiogroup" aria-label="State" data-ctl="state">
+          <button role="radio" data-v="working" aria-checked="true">Working</button>
+          <button role="radio" data-v="selected" aria-checked="false">Selected</button>
+        </div>
+      </div>
+      <div class="ctl"><span>Color</span>
+        <div class="swatches" role="radiogroup" aria-label="Owner color" id="swatches"></div>
+      </div>
+      <div class="ctl"><span>Theme</span>
+        <div class="seg" role="radiogroup" aria-label="Theme" data-ctl="theme">
+          <button role="radio" data-v="light" aria-checked="true">Light</button>
+          <button role="radio" data-v="dark" aria-checked="false">Dark</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="foot">Working: the agent is editing it, so it moves. Selected: settled and calm, for a pointed or selected element.</div>
+</div>
+
+<aside class="tw" id="tweak" aria-label="Tweak 13 Corner streams" aria-hidden="true" inert>
+  <header class="tw-head">
+    <span class="num">13</span><b>Corner streams</b>
+    <button type="button" class="tw-x" aria-label="Close tweak panel"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+  </header>
+  <div class="tw-body" id="tw-body"></div>
+  <footer class="tw-foot">
+    <button type="button" data-act="reset">Reset</button>
+    <button type="button" data-act="copy" class="primary">Copy settings</button>
+  </footer>
+</aside>
+
+<template id="tile">
+  <article class="tile">
+    <header><span class="num"></span><h2></h2><span class="from"></span></header>
+    <p class="desc"></p>
+    <div class="stage">
+      <div class="sample" data-part="card">
+        <div class="s-top">
+          <span class="s-icon"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>
+          <span class="s-badge">New</span>
+        </div>
+        <h3><span data-part="headline">Team spaces</span></h3>
+        <p>Review the real app together, with every agent in the room.</p>
+        <button type="button" data-part="button">Start for free</button>
+      </div>
+      <canvas></canvas>
+    </div>
+  </article>
+</template>
+
+<script>
+(() => {
+  // ── variants ──────────────────────────────────────────────────────────────
+  const VARIANTS = [
+    // Earlier rounds, kept for reference: trace (01), field (04), dust (07), charged (08), aura (10).
+    { id: "assemble", n: "09", from: "as before", name: "Assembling", desc: "Square dust flies in and locks onto a square-dot outline, which flashes where it lands." },
+    { id: "lockon", n: "11", from: "09", name: "Lock-on", desc: "09, stronger: dust trails in as dotted streaks and throws sparks as it locks on." },
+    { id: "rebuild", n: "12", from: "09", name: "Rebuild", desc: "A gap travels around the outline: its front breaks off as dust, its back is rebuilt by dust flying in." },
+    { id: "streams", n: "13", from: "09", name: "Corner streams", tweak: true, desc: "Your tuned version: fine dense dots that flicker, fast streams from the still corner handles with flickering trails." },
+    { id: "snap", n: "14", from: "09", name: "Digital snap", desc: "Dust moves in straight pixel steps and snaps onto the outline, its neighbours blinking." },
+    // 13 over a subpixel dot screen, inspired by a close-up photo of an RGB display. All share 13's outline settings.
+    { id: "screen-field", draw: "screen", screen: "field", n: "15", from: "13", name: "Subpixel screen", tweak: true, desc: "13 over a screen of RGB subpixel dots. Soft moiré bands of light drift through it and fade out at the edges." },
+    { id: "screen-edge", draw: "screen", screen: "edge", n: "16", from: "13", name: "Screen edge", tweak: true, desc: "Your pick, tuned: the screen glows only in a band just inside the outline, in the owner's color, so the content stays clean." },
+    { id: "screen-sweep", draw: "screen", screen: "sweep", n: "17", from: "13", name: "Light sweep", tweak: true, desc: "The screen stays dark until a soft light drifts over it, with a diagonal sweep now and then." },
+    { id: "screen-moire", draw: "screen", screen: "moire", n: "18", from: "13", name: "Moiré", tweak: true, desc: "Two subpixel grids, one slowly turning over the other, so real moiré waves ripple across the element." },
+  ];
+  const COLORS = ["#e64fd6", "#0071e2", "#1fb25a", "#f2762e", "#7b61ff"];
+
+  const state = { target: "card", state: "working", color: COLORS[0], theme: "light" };
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ── helpers ───────────────────────────────────────────────────────────────
+  function bezier(x1, y1, x2, y2) {
+    return (x) => {
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      let t = x;
+      for (let i = 0; i < 8; i++) {
+        const cx = 3 * x1 * t * (1 - t) ** 2 + 3 * x2 * t * t * (1 - t) + t ** 3 - x;
+        const dx = 3 * x1 * (1 - t) ** 2 + 6 * (x2 - x1) * t * (1 - t) + 3 * (1 - x2) * t * t;
+        if (Math.abs(dx) < 1e-6) break;
+        t = Math.min(1, Math.max(0, t - cx / dx));
+      }
+      return 3 * y1 * t * (1 - t) ** 2 + 3 * y2 * t * t * (1 - t) + t ** 3;
+    };
+  }
+  const EASE = bezier(0.22, 1, 0.36, 1);   // --ease (smooth out)
+  const OUT = bezier(0.16, 1, 0.3, 1);
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${clamp(a)})`;
+  const dot = (ctx, x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+  const sq = (ctx, x, y, s) => ctx.fillRect(x - s / 2, y - s / 2, s, s);
+  const rad = (b, r = b.r) => Math.max(0, Math.min(r, b.w / 2, b.h / 2));
+  const grow = (b, o) => ({ x: b.x - o, y: b.y - o, w: b.w + o * 2, h: b.h + o * 2, r: b.r + o });
+  function rrPath(ctx, b) { ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, rad(b)); }
+
+  // Points every ~1px around a rounded rect, clockwise from the top center.
+  function perimeter(b) {
+    const { x, y, w, h } = b, r = rad(b), pts = [];
+    const line = (x0, y0, x1, y1) => {
+      const n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0)));
+      for (let i = 0; i < n; i++) pts.push([x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n]);
+    };
+    const arc = (cx, cy, a0, a1) => {
+      if (!r) return;
+      const n = Math.max(1, Math.round(Math.abs(a1 - a0) * r));
+      for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / n; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+    };
+    const P = Math.PI;
+    line(x + w / 2, y, x + w - r, y); arc(x + w - r, y + r, -P / 2, 0);
+    line(x + w, y + r, x + w, y + h - r); arc(x + w - r, y + h - r, 0, P / 2);
+    line(x + w - r, y + h, x + r, y + h); arc(x + r, y + h - r, P / 2, P);
+    line(x, y + h - r, x, y + r); arc(x + r, y + r, P, P * 1.5);
+    line(x + r, y, x + w / 2, y);
+    return pts;
+  }
+  // Outward normal and tangent at point i of a clockwise perimeter.
+  function frameAt(P, i) {
+    const L = P.length, a = P[(i - 3 + L) % L], b = P[(i + 3) % L];
+    const m = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / m, ty = (b[1] - a[1]) / m;
+    return { nx: ty, ny: -tx, tx, ty };
+  }
+  // Drawn from the top center in both directions, like the generation outline.
+  const shown = (L, s, f) => s <= f * L / 2 || s >= L - f * L / 2;
+
+  function strokeAppear(ctx, T, width, color) {
+    ctx.lineWidth = width; ctx.strokeStyle = color;
+    if (T.A >= 0.999) { rrPath(ctx, T.box); ctx.stroke(); return; }
+    const P = T.P, L = P.length, half = Math.floor(T.A * L / 2);
+    if (half < 1) return;
+    ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]);
+    for (let i = 1; i <= half; i++) ctx.lineTo(P[i][0], P[i][1]);
+    ctx.moveTo(P[0][0], P[0][1]);
+    for (let i = 1; i <= half; i++) { const p = P[(L - i) % L]; ctx.lineTo(p[0], p[1]); }
+    ctx.stroke();
+  }
+  function tint(ctx, T, a) { rrPath(ctx, T.box); ctx.fillStyle = rgba(T.c, a * T.A); ctx.fill(); }
+  function inParts(T, x, y) {
+    for (const p of T.parts) if (x >= p.x - 1 && x <= p.x + p.w + 1 && y >= p.y - 1 && y <= p.y + p.h + 1) return true;
+    return false;
+  }
+  function handles(ctx, T, s) {
+    const b = T.box;
+    ctx.lineWidth = 1;
+    for (const [x, y] of [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]]) {
+      const z = s * T.A2;
+      if (z < 0.5) continue;
+      ctx.fillStyle = T.surface; ctx.fillRect(x - z / 2, y - z / 2, z, z);
+      ctx.strokeStyle = rgba(T.c, 0.9 * T.A2); ctx.strokeRect(x - z / 2 + 0.5, y - z / 2 + 0.5, z - 1, z - 1);
+    }
+  }
+  // The circling head: where it is, and how bright a point `s` along the outline is in its tail.
+  const headAt = (T, speed) => (T.wt * speed) % T.P.length;
+  const tail = (T, head, s, len) => T.work * Math.max(0, 1 - ((head - s + T.P.length) % T.P.length) / len);
+  function headDot(ctx, T, head, k = 1) {
+    if (T.work < 0.01 || T.A < 0.99) return;
+    const p = T.P[Math.floor(head) % T.P.length];
+    ctx.fillStyle = rgba(T.c, 0.16 * T.work * k); dot(ctx, p[0], p[1], 5);
+    ctx.fillStyle = rgba(T.c, T.work * k); dot(ctx, p[0], p[1], 2.1);
+  }
+
+  // Square dust: outlined or filled, drifting, slowing, shrinking and fading.
+  function spawnDust(T, rate, make) {
+    if (reduce || T.work < 0.01) return;
+    T.fx.acc += rate * T.dt * T.work;
+    while (T.fx.acc >= 1) { T.fx.acc -= 1; const d = make(); if (d) T.fx.dust.push(d); }
+  }
+  function drawDust(ctx, T, list = T.fx.dust) {
+    ctx.lineWidth = 0.8;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const p = list[i];
+      p.age += T.dt;
+      if (p.age >= p.life) { list.splice(i, 1); continue; }
+      const drag = Math.max(0, 1 - 1.4 * T.dt);
+      p.x += p.vx * T.dt; p.y += p.vy * T.dt; p.vx *= drag; p.vy *= drag;
+      const k = 1 - p.age / p.life, s = p.size * (0.35 + 0.65 * k), a = p.a * k * T.A2;
+      if (p.filled) { ctx.fillStyle = rgba(T.c, a); sq(ctx, p.x, p.y, s); }
+      else { ctx.strokeStyle = rgba(T.c, a); ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s); }
+    }
+  }
+
+  // ── shared by the 09 family ───────────────────────────────────────────────
+  const GAP = 5; // square-dot spacing on the outline; flyers always land on a multiple of it
+  // Square, or a round dot of the same weight.
+  const shapeDot = (ctx, shape, x, y, s) => (shape === "round" ? dot(ctx, x, y, s * 0.564) : sq(ctx, x, y, s));
+
+  // 07's corner handles, a touch stronger: a full-color outline and a center pixel. They never move:
+  // they only fade in with the extras.
+  const HANDLES = { handleSize: 5, handleStroke: 1.2, handleDot: 1.4, handleFill: "hollow" };
+  function handlesPlus(ctx, T, opts) {
+    const o = { ...HANDLES, ...opts }, b = T.box, z = o.handleSize, w = o.handleStroke;
+    if (T.A2 < 0.01) return;
+    ctx.globalAlpha = T.A2;
+    for (const [x, y] of [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]]) {
+      ctx.fillStyle = o.handleFill === "solid" ? rgba(T.c, 1) : T.surface;
+      ctx.fillRect(x - z / 2, y - z / 2, z, z);
+      if (o.handleFill === "solid") continue;
+      if (w > 0) { ctx.strokeStyle = rgba(T.c, 1); ctx.lineWidth = w; ctx.strokeRect(x - z / 2 + w / 2, y - z / 2 + w / 2, z - w, z - w); }
+      if (o.handleDot > 0) { ctx.fillStyle = rgba(T.c, 1); sq(ctx, x, y, o.handleDot); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Flicker: random blinks in steps, like a faulty display. Returns an opacity multiplier (0..1).
+  // t: seconds; rate: steps per second; chance: share of dots dimmed at any step; depth: how far they dim;
+  // soft: crossfade between steps instead of cutting. Each seed has its own clock offset, so dots never
+  // blink in sync.
+  function flicker(seed, t, rate, chance, depth, soft) {
+    if (depth <= 0) return 1;
+    const x = t * rate + hash(seed) * 50, step = Math.floor(x);
+    const at = (k) => {
+      const r = hash(seed * 0.731 + k * 17.17), r2 = hash(seed * 1.913 + k * 5.71);
+      return r < chance ? 1 - depth * (0.55 + 0.45 * r2) : 1 - depth * 0.12 * r2;
+    };
+    if (!soft) return at(step);
+    const f = x - step;
+    return lerp(at(step), at(step + 1), f * f * (3 - 2 * f));
+  }
+
+  // Dot opacity over time. twinkle: each dot breathes at its own pace; sparkle: dots rest dimmer and
+  // flick bright now and then; flicker: dots blink off and on in quick random steps; wave: a soft band
+  // of light runs clockwise. Fades out when not working.
+  function dotAlpha(o, T, s) {
+    if (o.shimmer === "off") return o.alpha;
+    if (o.shimmer === "flicker") return o.alpha * flicker(s, T.wt, o.flickerRate, o.flickerChance, o.flickerDepth * T.work, o.flickerEdge === "soft");
+    const amt = o.shimmerAmt * T.work;
+    if (amt <= 0) return o.alpha;
+    const w = T.wt * o.shimmerSpeed;
+    if (o.shimmer === "wave") return o.alpha * (1 + amt * Math.sin((s / 90 - w * 0.5) * Math.PI * 2));
+    const v = 0.5 + 0.5 * Math.sin(w * (1.6 + 2.4 * hash(s + 7)) + hash(s) * Math.PI * 2);
+    if (o.shimmer === "sparkle") { const base = o.alpha * (1 - 0.6 * amt); return base + (1 - base) * amt * v ** 8; }
+    return o.alpha * (1 + amt * (2 * v - 1));
+  }
+
+  // The square-dot outline; a dot flashes bigger and brighter for a moment after something lands on it.
+  const OUTLINE = { alpha: 0.62, size: 2, gap: GAP, shape: "square", shimmer: "off", shimmerAmt: 0, shimmerSpeed: 1,
+    flickerRate: 15, flickerChance: 0.36, flickerDepth: 0.6, flickerEdge: "hard", flashSize: 1.8, flashTime: 0.6 };
+  function squareOutline(ctx, T, opts) {
+    const o = { ...OUTLINE, ...opts }, { P, c, fx } = T, L = P.length;
+    for (let s = 0; s < L; s += o.gap) {
+      if (!shown(L, s, T.A) || (o.hide && o.hide(s))) continue;
+      const f = o.flashTime > 0 ? Math.max(0, 1 - (T.t - fx.flash[s]) / o.flashTime) : 0;
+      const a = clamp(dotAlpha(o, T, s));
+      ctx.fillStyle = rgba(c, a + (1 - a) * f);
+      shapeDot(ctx, o.shape, P[s][0], P[s][1], o.size + o.flashSize * f);
+    }
+  }
+  const canSpawn = (T) => !reduce && T.work > 0.01 && T.A > 0.99;
+  const randomDot = (L) => (Math.floor(Math.random() * (L / GAP)) * GAP) % L;
+  // A flyer from (sx, sy) to outline dot k: a square with a dotted trail. Returns true once it has landed.
+  function flyer(ctx, T, p) {
+    p.age += T.dt;
+    const tx = T.P[p.k][0], ty = T.P[p.k][1];
+    if (p.age >= p.life) { T.fx.flash[p.k] = T.t; return true; }
+    const fade = Math.min(1, p.age * 6);
+    for (let j = 3; j >= 0; j--) {
+      const q = OUT(Math.max(0, p.age / p.life - j * 0.06));
+      ctx.fillStyle = rgba(T.c, (j ? 0.5 - j * 0.12 : 1) * fade);
+      sq(ctx, lerp(p.sx, tx, q), lerp(p.sy, ty, q), j ? p.size * (1 - j * 0.2) : p.size);
+    }
+    return false;
+  }
+  function launch(T, k, out, side, life) {
+    const f = frameAt(T.P, k);
+    T.fx.dust.push({ sx: T.P[k][0] + f.nx * out + f.tx * side, sy: T.P[k][1] + f.ny * out + f.ty * side, k, age: 0, life, size: rand(1.8, 2.8) });
+  }
+
+  // 13's settings, as tuned in the panel; the panel edits a copy of these (saved in localStorage).
+  const STREAMS = {
+    size: 1.5, gap: 5, alpha: 1, shape: "square", offset: 10, tint: 0.045,
+    shimmer: "flicker", shimmerAmt: 0.6, shimmerSpeed: 1.5,
+    flickerRate: 3, flickerChance: 0.39, flickerDepth: 0.6, flickerEdge: "soft",
+    handleSize: 5, handleStroke: 1.2, handleDot: 1.4, handleFill: "hollow",
+    rate: 14, speed: 290, reach: 0.5, trail: 8, trailGap: 4, headSize: 2.4,
+    trailFlicker: 0.72, trailRate: 0.2, trailChance: 0.19, trailEdge: "soft",
+    flashSize: 1.8, flashTime: 0.6,
+  };
+
+  // ── the draws ─────────────────────────────────────────────────────────────
+  // T: box (padded outline), el (the element), parts, P (outline points), c (rgb),
+  // t (real seconds), wt (seconds that only run while working), dt (frame seconds),
+  // work (0..1), A (outline drawn in), A2 (extras faded in), fx (per-tile particles), surface.
+  const DRAW = {
+    // 01. Outline in flowing dots, a brighter head dot circling with a short tail, corner handles.
+    trace(ctx, T) {
+      const { P, c } = T, L = P.length, gap = 4.2;
+      tint(ctx, T, 0.035);
+      const head = headAt(T, 140), phase = (T.wt * 9) % gap;
+      for (let s = phase; s < L; s += gap) {
+        const i = Math.floor(s) % L;
+        if (!shown(L, i, T.A)) continue;
+        const tr = tail(T, head, s, 80);
+        ctx.fillStyle = rgba(c, 0.5 + 0.45 * tr);
+        dot(ctx, P[i][0], P[i][1], 0.9 + 0.75 * tr * tr);
+      }
+      headDot(ctx, T, head);
+      handles(ctx, T, 5);
+    },
+
+    // 04. A faint dot grid inside (kept off the content), a ripple from the center, a few drops of rain.
+    field(ctx, T) {
+      const { box: b, c, work } = T;
+      tint(ctx, T, 0.025);
+      strokeAppear(ctx, T, 1, rgba(c, 0.6));
+      const gap = b.h < 60 ? 6 : 8;
+      const cx = b.x + b.w / 2, cy = b.y + b.h / 2, maxR = Math.hypot(b.w, b.h) / 2 + 10;
+      const rp = (T.wt % 2.8) / 2.8, ring = EASE(rp) * maxR, ringA = (1 - rp) * work;
+      ctx.save(); rrPath(ctx, b); ctx.clip();
+      let col = 0;
+      for (let gx = b.x + gap / 2; gx < b.x + b.w; gx += gap, col++) {
+        const hasDrop = hash(col * 3.17 + b.w) < 0.22;
+        const speed = 34 + hash(col * 7.7) * 30, dropY = b.y - 20 + ((T.wt * speed + hash(col * 1.3) * b.h) % (b.h + 40));
+        for (let gy = b.y + gap / 2; gy < b.y + b.h; gy += gap) {
+          if (inParts(T, gx, gy)) continue;
+          const dist = Math.hypot(gx - cx, gy - cy);
+          let lit = Math.exp(-(((dist - ring) / 7) ** 2)) * ringA;
+          if (hasDrop) { const dd = dropY - gy; if (dd >= 0 && dd < 18) lit = Math.max(lit, (1 - dd / 18) * 0.8 * work); }
+          ctx.fillStyle = rgba(c, (0.12 + 0.05 * work + 0.6 * lit) * T.A);
+          dot(ctx, gx, gy, 0.7 + 0.9 * lit);
+        }
+      }
+      ctx.restore();
+    },
+
+    // 07. 01's outline; the head sheds square dust off the edge and leaves a flicker of pixel noise inside.
+    dust(ctx, T) {
+      const { P, c } = T, L = P.length, gap = 4.2;
+      tint(ctx, T, 0.03);
+      const head = headAt(T, 120), phase = (T.wt * 9) % gap;
+      for (let s = phase; s < L; s += gap) {
+        const i = Math.floor(s) % L;
+        if (!shown(L, i, T.A)) continue;
+        const tr = tail(T, head, s, 110);
+        ctx.fillStyle = rgba(c, 0.45 + 0.5 * tr);
+        dot(ctx, P[i][0], P[i][1], 0.85 + 0.7 * tr * tr);
+      }
+      // pixel noise just inside the edge, behind the head, re-rolled 16 times a second
+      if (T.work > 0.01 && T.A > 0.99) {
+        const seed = Math.floor(T.t * 16);
+        for (let j = 0; j < 9; j++) {
+          const back = hash(seed * 13.1 + j * 7.7) * 70, i = Math.floor((head - back + L) % L), f = frameAt(P, i);
+          const inset = 2 + hash(seed * 3.3 + j) * 6, s = 1 + hash(seed + j * 1.9) * 1.2;
+          ctx.fillStyle = rgba(c, (1 - back / 70) * 0.55 * T.work);
+          sq(ctx, P[i][0] - f.nx * inset, P[i][1] - f.ny * inset, s);
+        }
+      }
+      spawnDust(T, 16, () => {
+        const i = Math.floor((head - rand(0, 24) + L) % L), f = frameAt(P, i), out = rand(8, 22), drift = rand(-14, -2);
+        return { x: P[i][0] + f.nx * rand(1, 3), y: P[i][1] + f.ny * rand(1, 3), vx: f.nx * out + f.tx * drift, vy: f.ny * out + f.ty * drift,
+          age: 0, life: rand(0.7, 1.5), size: rand(1.6, 4.6), filled: Math.random() < 0.45, a: rand(0.45, 0.85) };
+      });
+      drawDust(ctx, T);
+      headDot(ctx, T, head);
+      handles(ctx, T, 5);
+    },
+
+    // 08. 01 + 04: a grid inside a flowing dotted outline. Grid dots light up around the circling head and
+    // twinkle now and then; the ripple from the center flashes the outline where it reaches it.
+    charged(ctx, T) {
+      const { box: b, P, c, work } = T, L = P.length, gap = 4.2;
+      tint(ctx, T, 0.03);
+      const head = headAt(T, 110), hp = P[Math.floor(head) % L];
+      const cx = b.x + b.w / 2, cy = b.y + b.h / 2, maxR = Math.hypot(b.w, b.h) / 2 + 6;
+      const rp = (T.wt % 3.2) / 3.2, ring = EASE(rp) * maxR, ringA = (1 - rp * 0.6) * work;
+      const g = b.h < 60 ? 6 : 8;
+      ctx.save(); rrPath(ctx, b); ctx.clip();
+      for (let gx = b.x + g / 2; gx < b.x + b.w; gx += g) {
+        for (let gy = b.y + g / 2; gy < b.y + b.h; gy += g) {
+          if (inParts(T, gx, gy)) continue;
+          const near = Math.max(0, 1 - Math.hypot(gx - hp[0], gy - hp[1]) / 34) ** 2 * work * (T.A > 0.99 ? 1 : 0);
+          const twinkle = Math.max(0, Math.sin(T.wt * 1.7 + hash(gx * 0.13 + gy * 0.71) * 40)) ** 18 * 0.7 * work;
+          const lit = Math.max(near, twinkle);
+          ctx.fillStyle = rgba(c, (0.1 + 0.04 * work + 0.65 * lit) * T.A);
+          dot(ctx, gx, gy, 0.65 + 0.95 * lit);
+        }
+      }
+      ctx.restore();
+      const phase = (T.wt * 9) % gap;
+      for (let s = phase; s < L; s += gap) {
+        const i = Math.floor(s) % L;
+        if (!shown(L, i, T.A)) continue;
+        const flash = Math.exp(-(((Math.hypot(P[i][0] - cx, P[i][1] - cy) - ring) / 6) ** 2)) * ringA;
+        const lit = Math.max(tail(T, head, s, 70), flash);
+        ctx.fillStyle = rgba(c, 0.45 + 0.5 * lit);
+        dot(ctx, P[i][0], P[i][1], 0.85 + 0.8 * lit * lit);
+      }
+      headDot(ctx, T, head);
+    },
+
+    // 09. Square dust flies in from outside and locks onto a square-dot outline, which flashes where it lands.
+    assemble(ctx, T) {
+      const { box: b, P, c, work, fx } = T, L = P.length, gap = 5;
+      tint(ctx, T, 0.03);
+      for (let s = 0; s < L; s += gap) {
+        if (!shown(L, s, T.A)) continue;
+        const flash = Math.max(0, 1 - (T.t - fx.flash[s]) / 0.6);
+        ctx.fillStyle = rgba(c, 0.5 + 0.5 * flash);
+        sq(ctx, P[s][0], P[s][1], 1.7 + 1.6 * flash);
+      }
+      // corner marks: three squares along each edge from every corner
+      ctx.fillStyle = rgba(c, 0.95 * T.A2);
+      for (const [x, y, sx, sy] of [[b.x, b.y, 1, 1], [b.x + b.w, b.y, -1, 1], [b.x + b.w, b.y + b.h, -1, -1], [b.x, b.y + b.h, 1, -1]]) {
+        for (const o of [0, 4, 8]) { sq(ctx, x - sx * 4 + sx * o, y - sy * 4, 1.8); sq(ctx, x - sx * 4, y - sy * 4 + sy * o, 1.8); }
+      }
+      if (!reduce && work > 0.01 && T.A > 0.99) {
+        fx.acc += 11 * T.dt * work;
+        while (fx.acc >= 1) {
+          fx.acc -= 1;
+          const k = Math.floor(Math.random() * (L / gap)) * gap % L, f = frameAt(P, k), out = rand(16, 40), side = rand(-24, 24);
+          fx.dust.push({ sx: P[k][0] + f.nx * out + f.tx * side, sy: P[k][1] + f.ny * out + f.ty * side, k, age: 0, life: rand(0.5, 0.9), size: rand(1.4, 2.6) });
+        }
+      }
+      for (let i = fx.dust.length - 1; i >= 0; i--) {
+        const p = fx.dust[i];
+        p.age += T.dt;
+        if (p.age >= p.life) { fx.flash[p.k] = T.t; fx.dust.splice(i, 1); continue; }
+        const q = OUT(p.age / p.life), q0 = OUT(Math.max(0, p.age / p.life - 0.12));
+        const tx = P[p.k][0], ty = P[p.k][1];
+        const x = lerp(p.sx, tx, q), y = lerp(p.sy, ty, q), x0 = lerp(p.sx, tx, q0), y0 = lerp(p.sy, ty, q0);
+        ctx.strokeStyle = rgba(c, 0.3 * Math.min(1, p.age * 6)); ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x, y); ctx.stroke();
+        ctx.fillStyle = rgba(c, 0.9 * Math.min(1, p.age * 6)); sq(ctx, x, y, p.size);
+      }
+    },
+
+    // 11. 09, stronger: dotted streaks fly in and lock on, throwing a few sparks off the edge.
+    lockon(ctx, T) {
+      const { P, fx } = T, L = P.length;
+      tint(ctx, T, 0.035);
+      squareOutline(ctx, T);
+      if (canSpawn(T)) {
+        fx.acc += 12 * T.dt * T.work;
+        while (fx.acc >= 1) { fx.acc -= 1; launch(T, randomDot(L), rand(18, 44), rand(-26, 26), rand(0.5, 0.9)); }
+      }
+      for (let i = fx.dust.length - 1; i >= 0; i--) {
+        const p = fx.dust[i];
+        if (!flyer(ctx, T, p)) continue;
+        const f = frameAt(P, p.k);
+        for (let j = 0; j < 3; j++) {
+          fx.sparks.push({ x: P[p.k][0], y: P[p.k][1], vx: f.nx * rand(12, 34) + f.tx * rand(-24, 24), vy: f.ny * rand(12, 34) + f.ty * rand(-24, 24),
+            age: 0, life: rand(0.3, 0.6), size: rand(1, 1.8), filled: true, a: 0.9 });
+        }
+        fx.dust.splice(i, 1);
+      }
+      drawDust(ctx, T, fx.sparks);
+      handlesPlus(ctx, T);
+    },
+
+    // 12. A gap travels around the outline. Its front breaks off as dust drifting outward; flyers are aimed
+    // at where its back will be when they land, so the outline is rebuilt right behind it.
+    rebuild(ctx, T) {
+      const { P, c, work, fx } = T, L = P.length, speed = 55;
+      tint(ctx, T, 0.035);
+      const head = (T.wt * speed) % L, hole = 30 * work;
+      squareOutline(ctx, T, { hide: (s) => (s - head + L) % L < hole });
+      if (canSpawn(T)) {
+        fx.acc += 16 * T.dt * work;
+        while (fx.acc >= 1) {
+          fx.acc -= 1;
+          const i = Math.floor((head + hole + rand(-3, 3) + L) % L), f = frameAt(P, i), out = rand(10, 26), fwd = rand(4, 12);
+          fx.sparks.push({ x: P[i][0], y: P[i][1], vx: f.nx * out + f.tx * fwd, vy: f.ny * out + f.ty * fwd,
+            age: 0, life: rand(0.6, 1.3), size: rand(1.4, 3.2), filled: Math.random() < 0.5, a: rand(0.55, 0.9) });
+        }
+        fx.acc2 += 9 * T.dt * work;
+        while (fx.acc2 >= 1) {
+          fx.acc2 -= 1;
+          const life = rand(0.45, 0.8), k = (Math.round(((head + speed * life - 3) % L) / GAP) * GAP) % L;
+          launch(T, k, rand(16, 38), rand(-18, 18), life);
+        }
+      }
+      for (let i = fx.dust.length - 1; i >= 0; i--) if (flyer(ctx, T, fx.dust[i])) fx.dust.splice(i, 1);
+      drawDust(ctx, T, fx.sparks);
+      handlesPlus(ctx, T);
+    },
+
+    // 13. Dust streams out of the corner handles, slides along the edges and locks into place; a handle
+    // swells for a moment each time it sends one.
+    streams(ctx, T) {
+      const { P, c, work, fx } = T, L = P.length, K = T.corners, o = T.cfg;
+      tint(ctx, T, o.tint);
+      squareOutline(ctx, T, o);
+      if (canSpawn(T)) {
+        fx.acc += o.rate * T.dt * work;
+        while (fx.acc >= 1) {
+          fx.acc -= 1;
+          const ci = Math.floor(Math.random() * 4), dir = Math.random() < 0.5 ? 1 : -1;
+          const other = K[(ci + (dir > 0 ? 1 : 3)) % 4], len = dir > 0 ? (other - K[ci] + L) % L : (K[ci] - other + L) % L;
+          const dist = Math.max(o.gap, Math.round(rand(6, Math.max(6, len * o.reach)) / o.gap) * o.gap);
+          fx.dust.push({ ci, dir, dist, k: (K[ci] + dir * dist + L * 2) % L, age: 0, life: 0.3 + dist / o.speed });
+        }
+      }
+      const n = o.trail + 1;
+      for (let i = fx.dust.length - 1; i >= 0; i--) {
+        const p = fx.dust[i];
+        p.age += T.dt;
+        if (p.age >= p.life) { fx.flash[p.k] = T.t; fx.dust.splice(i, 1); continue; }
+        const at = p.dist * OUT(p.age / p.life);
+        for (let j = o.trail; j >= 0; j--) {
+          const d = at - j * o.trailGap;
+          if (d < 0) continue;
+          const q = P[Math.round(K[p.ci] + p.dir * d + L * 2) % L];
+          // The trail's small dots flicker; the head stays solid. The flicker belongs to the lane (corner and
+          // direction) and the dot's place in the trail, not to each stream, so it keeps its own pace across
+          // the many short-lived streams and Rate really sets how fast it changes.
+          const seed = (p.ci * 2 + (p.dir > 0 ? 1 : 0)) * 97.13 + j * 13.3 + 1;
+          ctx.fillStyle = rgba(c, j ? 0.55 * (1 - j / n) * flicker(seed, T.wt, o.trailRate, o.trailChance, o.trailFlicker, o.trailEdge === "soft") : 1);
+          shapeDot(ctx, o.shape, q[0], q[1], j ? o.size * (1 - 0.6 * j / n) : o.headSize);
+        }
+      }
+      handlesPlus(ctx, T, o);
+    },
+
+    // 14. Dust moves in straight, stepped pixel jumps (horizontal onto the sides, vertical onto the top and
+    // bottom) and snaps onto the outline; the dots either side blink at half strength.
+    snap(ctx, T) {
+      const { P, c, work, fx } = T, L = P.length, px = 3;
+      tint(ctx, T, 0.035);
+      squareOutline(ctx, T);
+      if (canSpawn(T)) {
+        fx.acc += 10 * T.dt * work;
+        while (fx.acc >= 1) {
+          fx.acc -= 1;
+          const k = randomDot(L), f = frameAt(P, k), dist = Math.round(rand(18, 48) / px) * px;
+          const side = Math.abs(f.nx) > Math.abs(f.ny);
+          fx.dust.push({ k, dist, sx: P[k][0] + (side ? Math.sign(f.nx) * dist : 0), sy: P[k][1] + (side ? 0 : Math.sign(f.ny) * dist),
+            age: 0, life: rand(0.5, 0.85) });
+        }
+      }
+      for (let i = fx.dust.length - 1; i >= 0; i--) {
+        const p = fx.dust[i];
+        p.age += T.dt;
+        const tx = P[p.k][0], ty = P[p.k][1];
+        if (p.age >= p.life) {
+          fx.flash[p.k] = T.t;
+          for (const n of [p.k - GAP, p.k + GAP]) { const j = (n + L) % L; fx.flash[j] = Math.max(fx.flash[j], T.t - 0.3); }
+          fx.dust.splice(i, 1); continue;
+        }
+        const steps = Math.max(1, p.dist / px), q = Math.floor(OUT(p.age / p.life) * steps) / steps;
+        for (let j = 2; j >= 0; j--) {
+          const qj = Math.max(0, q - j / steps);
+          ctx.fillStyle = rgba(c, j ? 0.45 - j * 0.15 : 1);
+          sq(ctx, lerp(p.sx, tx, qj), lerp(p.sy, ty, qj), j ? 2 : 2.4);
+        }
+      }
+      handlesPlus(ctx, T);
+    },
+
+    // 10. Three rings of halftone dots outside the edge (bigger to smaller), a bright lobe circling them,
+    // dust drifting off the lobe, and a dotted vignette just inside the edge.
+    aura(ctx, T) {
+      const { box: b, c, work } = T;
+      tint(ctx, T, 0.025);
+      strokeAppear(ctx, T, 1, rgba(c, 0.55));
+      const cx = b.x + b.w / 2, cy = b.y + b.h / 2, th = T.wt * 1.5;
+      const lobe = (x, y) => {
+        const a = Math.atan2(y - cy, (x - cx) * (b.h / b.w));
+        return (Math.max(0, Math.cos(a - th)) ** 4 + 0.35 * Math.max(0, Math.cos(a - th - Math.PI)) ** 4) * work;
+      };
+      const rows = [{ r: 1.15, a: 0.5, gap: 4 }, { r: 0.85, a: 0.34, gap: 4.5 }, { r: 0.55, a: 0.22, gap: 5 }];
+      rows.forEach((row, ri) => {
+        const pts = T.rings[ri], n = pts.length;
+        for (let s = 0; s < n; s += row.gap) {
+          const i = Math.floor(s);
+          if (!shown(n, i, T.A2)) continue;
+          const lit = lobe(pts[i][0], pts[i][1]);
+          ctx.fillStyle = rgba(c, (row.a * (0.6 + 0.4 * (1 - work)) + 0.6 * lit) * T.A2);
+          dot(ctx, pts[i][0], pts[i][1], row.r * (1 + 0.9 * lit));
+        }
+      });
+      // vignette of dots just inside the edge, brighter under the lobe
+      const g = 6;
+      ctx.save(); rrPath(ctx, b); ctx.clip();
+      for (let gx = b.x + g / 2; gx < b.x + b.w; gx += g) {
+        for (let gy = b.y + g / 2; gy < b.y + b.h; gy += g) {
+          const d = Math.min(gx - b.x, b.x + b.w - gx, gy - b.y, b.y + b.h - gy);
+          if (d > 13 || inParts(T, gx, gy)) continue;
+          ctx.fillStyle = rgba(c, (1 - d / 13) * (0.16 + 0.4 * lobe(gx, gy)) * T.A);
+          dot(ctx, gx, gy, 0.6);
+        }
+      }
+      ctx.restore();
+      spawnDust(T, 9, () => {
+        const pts = T.rings[2];
+        for (let tries = 0; tries < 8; tries++) {
+          const i = Math.floor(Math.random() * pts.length), [x, y] = pts[i];
+          if (lobe(x, y) < 0.55 * work) continue;
+          const f = frameAt(pts, i), out = rand(5, 13);
+          return { x, y, vx: f.nx * out + f.tx * rand(-4, 4), vy: f.ny * out + f.ty * rand(-4, 4),
+            age: 0, life: rand(1.1, 2.1), size: rand(1, 2.8), filled: Math.random() < 0.6, a: rand(0.4, 0.75) };
+        }
+        return null;
+      });
+      drawDust(ctx, T);
+    },
+  };
+
+  // ── 15–18: subpixel screen under 13 ───────────────────────────────────────
+  // A lattice of tiny R, G and B dots (rows staggered, colors running diagonally, like a display seen up
+  // close). Two slow waves at slightly different angles multiply into drifting moiré bands; each color
+  // gets its own phase, so bands fringe into color at their edges. Fades out toward the outline.
+  const SCREEN = { palette: "spectrum", intensity: 0.9, pitch: 3.5, dot: 1.7, scale: 70, speed: 1, fringe: 0.7, feather: 16, reach: 28, angle: 3, text: "clear" };
+  const SCREEN_MODES = {
+    field: {},
+    edge: { palette: "tint", intensity: 0.72, feather: 3, reach: 30 },
+    sweep: { intensity: 1, reach: 55 },
+    moire: { intensity: 0.5, pitch: 3, dot: 1.4, fringe: 0.4, angle: 3 },
+  };
+  const SPECTRUM = {
+    light: [[232, 54, 79], [31, 178, 90], [61, 90, 254]],
+    dark: [[255, 77, 109], [61, 220, 132], [91, 124, 255]],
+  };
+  function hueShift([r, g, b], deg) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    let h = 0, sat = 0;
+    if (d) { sat = d / (1 - Math.abs(2 * l - 1)); h = 60 * (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4); }
+    h = (h + deg + 360) % 360;
+    const C = (1 - Math.abs(2 * l - 1)) * sat, X = C * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - C / 2;
+    const v = h < 60 ? [C, X, 0] : h < 120 ? [X, C, 0] : h < 180 ? [0, C, X] : h < 240 ? [0, X, C] : h < 300 ? [X, 0, C] : [C, 0, X];
+    return v.map((x) => Math.round((x + m) * 255));
+  }
+  const screenColors = (T, sc) => (sc.palette === "tint" ? [-34, 0, 34].map((d) => hueShift(T.c, d)) : SPECTRUM[state.theme === "dark" ? "dark" : "light"]);
+  // Signed distance to the rounded box: negative inside.
+  function sdBox(b, x, y) {
+    const r = rad(b), qx = Math.abs(x - b.x - b.w / 2) - (b.w / 2 - r), qy = Math.abs(y - b.y - b.h / 2) - (b.h / 2 - r);
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+  }
+  // Dims dots near the element's text and boxes, with a soft 8px falloff instead of hard cutouts.
+  function textMask(T, x, y) {
+    let dmin = Infinity;
+    for (const p of T.parts) {
+      const dx = Math.max(p.x - x, 0, x - p.x - p.w), dy = Math.max(p.y - y, 0, y - p.y - p.h);
+      dmin = Math.min(dmin, Math.hypot(dx, dy));
+    }
+    return 0.3 + 0.7 * Math.min(1, dmin / 8) ** 0.8;
+  }
+  // Dot positions per color: [x, y, depth inside the box, text mask] x n. Cached until the box or pitch changes.
+  function lattice(T) {
+    const sc = T.scr, b = T.box, key = `${sc.pitch}|${sc.text}|${b.x}|${b.y}|${b.w}|${b.h}`;
+    if (T.cache.key === key) return T.cache.lat;
+    const rowH = sc.pitch * 0.866, lat = [[], [], []];
+    let j = 0;
+    for (let y = b.y + rowH / 2; y < b.y + b.h; y += rowH, j++) {
+      let i = 0;
+      for (let x = b.x + sc.pitch / 2 + (j & 1) * sc.pitch / 2; x < b.x + b.w; x += sc.pitch, i++) {
+        const d = -sdBox(b, x, y);
+        if (d > 0.5) lat[(i + j) % 3].push(x, y, d, sc.text === "clear" ? textMask(T, x, y) : 1);
+      }
+    }
+    T.cache.key = key;
+    T.cache.lat = lat.map((a) => Float32Array.from(a));
+    return T.cache.lat;
+  }
+  function drawScreen(ctx, T) {
+    const sc = T.scr, b = T.box, mode = T.mode, lat = lattice(T), cols = screenColors(T, sc);
+    const k = sc.intensity * (0.5 + 0.5 * T.work) * T.A2 * (state.theme === "dark" ? 1 : 0.75);
+    if (k < 0.005) return;
+    const t = T.wt * sc.speed + 3, TAU = Math.PI * 2, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    const a1 = 0.62 + 0.25 * Math.sin(t * 0.17), a2 = a1 + 0.45 + 0.1 * Math.sin(t * 0.23);
+    const u1 = Math.cos(a1) / sc.scale, v1 = Math.sin(a1) / sc.scale, u2 = Math.cos(a2) / (sc.scale * 1.17), v2 = Math.sin(a2) / (sc.scale * 1.17);
+    // sweep: a soft light wandering on a slow Lissajous path, plus a diagonal band every few seconds
+    const bx = cx + b.w * 0.3 * Math.sin(t * 0.53), by = cy + b.h * 0.28 * Math.sin(t * 0.71 + 1.3), R2 = 2 * sc.reach * sc.reach;
+    const diag = (b.w + b.h) * 0.4, swPos = lerp(-diag, diag, (t * 0.3) % 1.5);
+    const ds = sc.dot, half = ds / 2, fe = sc.feather;
+    ctx.save();
+    ctx.globalCompositeOperation = state.theme === "dark" ? "lighter" : "source-over";
+    for (let ch = 0; ch < 3; ch++) {
+      const L = lat[ch], ph = (ch - 1) * sc.fringe * 1.3;
+      ctx.fillStyle = rgba(cols[ch], 1);
+      for (let i = 0; i < L.length; i += 4) {
+        const x = L[i], y = L[i + 1], d = L[i + 2];
+        let m = (fe > 0 ? Math.min(1, d / fe) : 1) * L[i + 3];
+        if (mode === "edge") m *= Math.max(0, 1 - d / sc.reach) ** 1.4;
+        else if (mode === "sweep") {
+          const dx = x - bx, dy = y - by, u = (x - cx + y - cy) * 0.707 - swPos;
+          m *= Math.max(Math.exp(-(dx * dx + dy * dy) / R2), 0.9 * Math.exp(-(u * u) / 180));
+        }
+        if (m < 0.02) continue;
+        const rx = x - cx, ry = y - cy;
+        const f = 0.5 + 0.5 * Math.sin((rx * u1 + ry * v1) * TAU + t * 1.1 + ph) * Math.cos((rx * u2 + ry * v2) * TAU - t * 0.7 + ph * 0.6);
+        const a = k * m * (mode === "moire" ? 0.35 + 0.65 * f : 0.16 + 0.84 * f ** 1.6);
+        if (a < 0.01) continue;
+        ctx.globalAlpha = Math.min(1, a);
+        ctx.fillRect(x - half, y - half, ds, ds);
+      }
+    }
+    if (mode === "moire") {
+      // the second grid, turning slowly over the first: where their dots line up and where they interleave
+      // makes the moiré
+      const th = ((sc.angle + 1.2 * Math.sin(t * 0.37)) * Math.PI) / 180, co = Math.cos(th), si = Math.sin(th);
+      for (let ch = 0; ch < 3; ch++) {
+        const L = lat[ch];
+        ctx.fillStyle = rgba(cols[(ch + 1) % 3], 1);
+        for (let i = 0; i < L.length; i += 4) {
+          const rx = L[i] - cx, ry = L[i + 1] - cy, x = cx + rx * co - ry * si, y = cy + rx * si + ry * co, d = -sdBox(b, x, y);
+          if (d <= 0.5) continue;
+          const m = (fe > 0 ? Math.min(1, d / fe) : 1) * (sc.text === "clear" ? textMask(T, x, y) : 1);
+          ctx.globalAlpha = Math.min(1, k * 0.8 * m);
+          ctx.fillRect(x - half, y - half, ds, ds);
+        }
+      }
+    }
+    ctx.restore();
+  }
+  DRAW.screen = (ctx, T) => { drawScreen(ctx, T); DRAW.streams(ctx, T); };
+
+  // ── tiles ─────────────────────────────────────────────────────────────────
+  const TW_KEY = "mp-highlight-13-v2";
+  function loadCfg() {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(TW_KEY) || "{}"); } catch {}
+    const cfg = { ...STREAMS };
+    for (const k in STREAMS) if (k in saved && typeof saved[k] === typeof STREAMS[k]) cfg[k] = saved[k];
+    return cfg;
+  }
+  const scrKey = (v) => `mp-highlight-${v.n}-screen-v1`;
+  function loadScr(v, defs) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(scrKey(v)) || "{}"); } catch {}
+    const out = { ...defs };
+    for (const k in defs) if (k in saved && typeof saved[k] === typeof defs[k]) out[k] = saved[k];
+    return out;
+  }
+  const sharedCfg = loadCfg(); // 13's outline settings, shared by 13 and 15–18
+  const grid = document.getElementById("grid"), tpl = document.getElementById("tile");
+  const tiles = VARIANTS.map((v) => {
+    const node = tpl.content.firstElementChild.cloneNode(true);
+    node.querySelector(".num").textContent = v.n;
+    node.querySelector("h2").textContent = v.name;
+    node.querySelector(".from").textContent = v.from || "";
+    node.querySelector(".desc").textContent = v.desc;
+    grid.appendChild(node);
+    const stage = node.querySelector(".stage"), canvas = node.querySelector("canvas");
+    const tile = { v, node, stage, canvas, ctx: canvas.getContext("2d"), W: 0, H: 0, cache: {} };
+    if (v.screen) {
+      tile.mode = v.screen;
+      tile.scrDefaults = { ...SCREEN, ...SCREEN_MODES[v.screen] };
+      tile.scr = loadScr(v, tile.scrDefaults);
+    }
+    if (v.tweak) {
+      tile.cfg = sharedCfg;
+      node.classList.add("tweakable");
+      node.tabIndex = 0;
+      node.setAttribute("role", "button");
+      node.setAttribute("aria-label", `${v.n} ${v.name}: open tweak panel`);
+      node.setAttribute("aria-controls", "tweak");
+      node.setAttribute("aria-expanded", "false");
+      node.querySelector("header").insertAdjacentHTML("beforeend",
+        `<span class="tw-chip" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2 4.5h7M13 4.5h1M2 11.5h1M7 11.5h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="11" cy="4.5" r="2" stroke="currentColor" stroke-width="1.5"/><circle cx="5" cy="11.5" r="2" stroke="currentColor" stroke-width="1.5"/></svg>Tweak</span>`);
+    }
+    new ResizeObserver(() => measure(tile)).observe(stage);
+    return tile;
+  });
+
+  // The element's own parts (text lines, boxes, icons), so the dots can keep off them.
+  function partsOf(el, st) {
+    const out = [];
+    const walk = (node) => {
+      for (const ch of node.childNodes) {
+        if (ch.nodeType === 3 && ch.textContent.trim()) {
+          const range = document.createRange(); range.selectNodeContents(ch);
+          for (const r of range.getClientRects()) if (r.width > 2) out.push({ x: r.left - st.left, y: r.top - st.top, w: r.width, h: r.height });
+        } else if (ch.nodeType === 1) {
+          const cs = getComputedStyle(ch), r = ch.getBoundingClientRect();
+          const svg = ch.tagName.toLowerCase() === "svg";
+          const boxy = svg || ch.tagName === "BUTTON" || cs.backgroundColor !== "rgba(0, 0, 0, 0)" || parseFloat(cs.borderTopWidth) > 0;
+          if (boxy && r.width > 4) out.push({ x: r.left - st.left, y: r.top - st.top, w: r.width, h: r.height });
+          if (!svg) walk(ch);
+        }
+      }
+    };
+    walk(el);
+    return out;
+  }
+
+  function measure(tile) {
+    const st = tile.stage.getBoundingClientRect();
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    tile.W = st.width; tile.H = st.height;
+    tile.canvas.width = Math.round(st.width * dpr); tile.canvas.height = Math.round(st.height * dpr);
+    tile.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const el = tile.stage.querySelector(`[data-part="${state.target}"]`);
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    const base = state.target === "card" ? 0 : 2;
+    const pad = tile.cfg ? Math.max(0, tile.cfg.offset - base) : 6 - base, gap = tile.cfg ? tile.cfg.gap : GAP;
+    tile.el = { x: r.left - st.left, y: r.top - st.top, w: r.width, h: r.height };
+    const radius = parseFloat(cs.borderTopLeftRadius) || 0;
+    tile.box = { x: tile.el.x - pad, y: tile.el.y - pad, w: r.width + pad * 2, h: r.height + pad * 2, r: radius ? radius + pad : 6 };
+    tile.P = perimeter(tile.box);
+    tile.rings = [3.5, 7.5, 11.5].map((o) => perimeter(grow(tile.box, o)));
+    tile.parts = partsOf(el, st);
+    tile.fx = { dust: [], sparks: [], acc: 0, acc2: 0, flash: new Float32Array(tile.P.length).fill(-10) };
+    // outline dots nearest each corner (TL TR BR BL), on the dot grid
+    tile.corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => {
+      const x = tile.box.x + u * tile.box.w, y = tile.box.y + v * tile.box.h;
+      let best = 0, bd = Infinity;
+      tile.P.forEach((p, i) => { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; best = i; } });
+      return (Math.round(best / gap) * gap) % tile.P.length;
+    });
+  }
+  const measureAll = () => tiles.forEach(measure);
+
+  // ── controls ──────────────────────────────────────────────────────────────
+  let appearAt = performance.now();
+  const work = { from: 1, to: 1, at: 0 };
+  const sw = document.getElementById("swatches");
+  sw.innerHTML = COLORS.map((c) => `<button class="sw" role="radio" aria-label="${c}" aria-checked="${c === state.color}" data-c="${c}" style="--c:${c}"></button>`).join("");
+  sw.addEventListener("click", (e) => {
+    const b = e.target.closest(".sw"); if (!b) return;
+    state.color = b.dataset.c;
+    document.documentElement.style.setProperty("--accent", state.color);
+    sw.querySelectorAll(".sw").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+  });
+  document.querySelectorAll("[data-ctl]").forEach((seg) => seg.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const key = seg.dataset.ctl, val = b.dataset.v;
+    seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+    if (state[key] === val) return;
+    state[key] = val;
+    if (key === "target") { measureAll(); appearAt = performance.now(); }
+    if (key === "state") { const now = performance.now(); work.from = workAt(now); work.to = val === "working" ? 1 : 0; work.at = now; }
+    if (key === "theme") { document.documentElement.dataset.theme = val; readTheme(); }
+  }));
+  const workAt = (now) => lerp(work.from, work.to, EASE(clamp((now - work.at) / 420)));
+
+  let surface = "#fff";
+  const readTheme = () => { surface = getComputedStyle(document.documentElement).getPropertyValue("--surface").trim() || "#fff"; };
+  if (matchMedia("(prefers-color-scheme: dark)").matches) document.querySelector('[data-ctl="theme"] [data-v="dark"]').click();
+  readTheme();
+
+  // ── tweak panel ───────────────────────────────────────────────────────────
+  // Opens for 13 and the screen variants built on it. The outline settings are shared by all of them;
+  // the screen settings belong to the tile that is open.
+  const tw = document.getElementById("tweak"), twBody = document.getElementById("tw-body");
+  const twTiles = tiles.filter((t) => t.cfg), cfg = sharedCfg;
+  let cur = twTiles[0];
+  const pct = (v) => `${Math.round(v * 100)}%`;
+  const num = (unit) => (v) => `${+v.toFixed(2)}${unit}`;
+  const shimmerOn = (c) => c.shimmer !== "off";
+  const hollow = (c) => c.handleFill === "hollow";
+  const isFlicker = (c) => c.shimmer === "flicker", notFlicker = (c) => !isFlicker(c);
+  const perSec = (v) => `${v < 10 ? +v.toFixed(2) : Math.round(v)} / s`;
+  // Log sliders (rates): the input runs 0..1000 and maps onto min..max on a log scale, so slow rates get room.
+  const nice = (v) => (v < 1 ? Math.round(v * 20) / 20 : v < 10 ? Math.round(v * 10) / 10 : Math.round(v));
+  const toPos = (s, v) => (s.log ? (Math.log(v / s.min) / Math.log(s.max / s.min)) * 1000 : s.invert ? s.min + s.max - v : v);
+  const fromPos = (s, x) => (s.log ? nice(s.min * (s.max / s.min) ** (x / 1000)) : s.invert ? s.min + s.max - x : x);
+  const SCHEMA = [
+    { sec: "Screen overlay", note: "subpixel dots under 13", scr: true },
+    { k: "palette", label: "Colors", opts: ["spectrum", "tint"], scr: true },
+    { k: "intensity", label: "Strength", min: 0, max: 1, step: 0.01, fmt: pct, scr: true },
+    { k: "pitch", label: "Pitch", min: 2, max: 8, step: 0.25, fmt: num("px"), scr: true },
+    { k: "dot", label: "Dot size", min: 0.5, max: 3, step: 0.1, fmt: num("px"), scr: true },
+    { k: "scale", label: "Bands", min: 15, max: 200, step: 1, fmt: num("px"), scr: true },
+    { k: "speed", label: "Speed", min: 0, max: 3, step: 0.05, fmt: num("×"), scr: true },
+    { k: "fringe", label: "Fringe", min: 0, max: 1.5, step: 0.05, fmt: pct, scr: true },
+    { k: "feather", label: "Edge fade", min: 0, max: 40, step: 1, fmt: num("px"), scr: true },
+    { k: "reach", label: (t) => (t.mode === "edge" ? "Depth" : "Light size"), min: 8, max: 140, step: 1, fmt: num("px"), scr: true, show: (c, t) => t.mode === "edge" || t.mode === "sweep" },
+    { k: "angle", label: "Turn", min: 0.5, max: 12, step: 0.1, fmt: num("°"), scr: true, show: (c, t) => t.mode === "moire" },
+    { k: "text", label: "Over text", opts: ["clear", "covered"], scr: true },
+    { sec: "Outline dots" },
+    { k: "size", label: "Dot size", min: 1, max: 4, step: 0.1, fmt: num("px") },
+    { k: "gap", label: "Density", min: 3, max: 10, step: 1, invert: true, fmt: (v) => `${v}px gap`, remeasure: true },
+    { k: "alpha", label: "Opacity", min: 0.1, max: 1, step: 0.01, fmt: pct },
+    { k: "shape", label: "Shape", opts: ["square", "round"] },
+    { k: "offset", label: "Offset", min: 0, max: 14, step: 1, fmt: num("px"), remeasure: true },
+    { k: "tint", label: "Fill", min: 0, max: 0.15, step: 0.005, fmt: (v) => `${(v * 100).toFixed(1)}%` },
+    { sec: "Shimmer", note: "dot opacity over time" },
+    { k: "shimmer", label: "Style", opts: ["off", "twinkle", "sparkle", "flicker", "wave"], wide: true },
+    { k: "shimmerAmt", label: "Amount", min: 0, max: 1, step: 0.01, fmt: pct, when: shimmerOn, show: notFlicker },
+    { k: "shimmerSpeed", label: "Speed", min: 0.1, max: 3, step: 0.05, fmt: num("×"), when: shimmerOn, show: notFlicker },
+    { k: "flickerRate", label: "Rate", min: 0.2, max: 40, log: true, fmt: perSec, show: isFlicker },
+    { k: "flickerChance", label: "Blinking", min: 0, max: 1, step: 0.01, fmt: pct, show: isFlicker },
+    { k: "flickerDepth", label: "Depth", min: 0, max: 1, step: 0.01, fmt: pct, show: isFlicker },
+    { k: "flickerEdge", label: "Edge", opts: ["hard", "soft"], show: isFlicker },
+    { sec: "Corner handles", note: "static" },
+    { k: "handleFill", label: "Style", opts: ["hollow", "solid"] },
+    { k: "handleSize", label: "Size", min: 3, max: 10, step: 0.5, fmt: num("px") },
+    { k: "handleStroke", label: "Stroke", min: 0, max: 2.5, step: 0.1, fmt: num("px"), when: hollow },
+    { k: "handleDot", label: "Center", min: 0, max: 3, step: 0.1, fmt: num("px"), when: hollow },
+    { sec: "Streams", note: "dust from the corners" },
+    { k: "rate", label: "Rate", min: 0, max: 40, step: 1, fmt: (v) => `${v}/s` },
+    { k: "speed", label: "Speed", min: 40, max: 400, step: 5, fmt: (v) => `${v}px/s` },
+    { k: "reach", label: "Reach", min: 0.1, max: 1, step: 0.05, fmt: pct },
+    { k: "trail", label: "Trail", min: 0, max: 10, step: 1, fmt: (v) => `${v} dots` },
+    { k: "trailGap", label: "Trail gap", min: 2, max: 10, step: 0.5, fmt: num("px") },
+    { k: "headSize", label: "Head", min: 1, max: 5, step: 0.1, fmt: num("px") },
+    { sec: "Trail flicker", note: "small dots behind each stream" },
+    { k: "trailFlicker", label: "Depth", min: 0, max: 1, step: 0.01, fmt: pct },
+    { k: "trailRate", label: "Rate", min: 0.2, max: 40, log: true, fmt: perSec, when: (c) => c.trailFlicker > 0 },
+    { k: "trailChance", label: "Blinking", min: 0, max: 1, step: 0.01, fmt: pct, when: (c) => c.trailFlicker > 0 },
+    { k: "trailEdge", label: "Edge", opts: ["hard", "soft"], when: (c) => c.trailFlicker > 0 },
+    { sec: "Landing flash" },
+    { k: "flashSize", label: "Grow", min: 0, max: 4, step: 0.1, fmt: num("px") },
+    { k: "flashTime", label: "Duration", min: 0, max: 1.5, step: 0.05, fmt: num("s") },
+  ];
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  for (const s of SCHEMA) {
+    const row = document.createElement("div");
+    s.row = row;
+    twBody.appendChild(row);
+    if (s.sec) { row.className = "tw-sec"; row.innerHTML = `${s.sec}${s.note ? `<small>${s.note}</small>` : ""}`; continue; }
+    const id = `tw-${s.scr ? "s-" : ""}${s.k}`, label = typeof s.label === "string" ? s.label : "";
+    row.className = s.wide ? "tw-row wide" : "tw-row";
+    if (s.opts) {
+      row.innerHTML = `<label>${label}</label><div class="seg" role="radiogroup" aria-label="${label}">${s.opts.map((o) => `<button type="button" role="radio" data-v="${o}">${cap(o)}</button>`).join("")}</div>`;
+      row.querySelector(".seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setCfg(s, b.dataset.v); });
+    } else {
+      const [lo, hi, st] = s.log ? [0, 1000, 1] : [s.min, s.max, s.step];
+      row.innerHTML = `<label for="${id}">${label}</label><input type="range" id="${id}" min="${lo}" max="${hi}" step="${st}" /><output for="${id}"></output>`;
+      row.querySelector("input").addEventListener("input", (e) => setCfg(s, fromPos(s, +e.target.value)));
+    }
+  }
+  function paintCfg() {
+    for (const s of SCHEMA) {
+      const src = s.scr ? cur.scr : cfg;
+      s.row.hidden = !src || (!!s.show && !s.show(src, cur));
+      if (s.sec || !src) continue;
+      if (typeof s.label === "function") s.row.querySelector("label").textContent = s.label(cur);
+      const v = src[s.k], def = s.scr ? cur.scrDefaults[s.k] : STREAMS[s.k];
+      s.row.classList.toggle("off", !!s.when && !s.when(src));
+      if (s.opts) { s.row.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.v === v))); continue; }
+      const inp = s.row.querySelector("input"), out = s.row.querySelector("output"), iv = toPos(s, v);
+      inp.value = iv;
+      inp.style.setProperty("--p", `${(s.log ? iv / 1000 : (iv - s.min) / (s.max - s.min)) * 100}%`);
+      out.textContent = s.fmt(v);
+      out.classList.toggle("changed", v !== def);
+    }
+  }
+  const saveCfg = () => { try { localStorage.setItem(TW_KEY, JSON.stringify(cfg)); } catch {} };
+  const saveScr = (t) => { try { localStorage.setItem(scrKey(t.v), JSON.stringify(t.scr)); } catch {} };
+  function setCfg(s, v) {
+    (s.scr ? cur.scr : cfg)[s.k] = v;
+    paintCfg();
+    if (s.scr) saveScr(cur); else saveCfg();
+    if (s.remeasure) twTiles.forEach(measure);
+  }
+  const isOpen = () => tw.classList.contains("open");
+  // Pass a tile to open (or switch) the panel for it, null to close.
+  function openTweak(tile) {
+    const switched = tile && tile !== cur;
+    if (tile) cur = tile;
+    twTiles.forEach((t) => t.node.setAttribute("aria-expanded", String(!!tile && t === cur)));
+    if (tile) {
+      // sit on the side away from the tile, so it stays in view while tweaking
+      const r = cur.node.getBoundingClientRect();
+      tw.classList.toggle("left", r.left + r.width / 2 > innerWidth / 2);
+      tw.querySelector(".tw-head .num").textContent = cur.v.n;
+      tw.querySelector(".tw-head b").textContent = cur.v.name;
+      tw.setAttribute("aria-label", `Tweak ${cur.v.n} ${cur.v.name}`);
+      paintCfg();
+      if (switched) twBody.scrollTop = 0;
+    }
+    tw.classList.toggle("open", !!tile);
+    tw.setAttribute("aria-hidden", String(!tile));
+    tw.inert = !tile;
+  }
+  for (const t of twTiles) {
+    t.node.addEventListener("click", () => openTweak(isOpen() && cur === t ? null : t));
+    t.node.addEventListener("keydown", (e) => {
+      if (e.target === t.node && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openTweak(isOpen() && cur === t ? null : t); }
+    });
+  }
+  tw.querySelector(".tw-x").addEventListener("click", () => { openTweak(null); cur.node.focus(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) { openTweak(null); cur.node.focus(); } });
+  // Clicking elsewhere closes it, except the page controls, so color, target and theme can change while tweaking.
+  document.addEventListener("pointerdown", (e) => {
+    if (isOpen() && !tw.contains(e.target) && !twTiles.some((t) => t.node.contains(e.target)) && !e.target.closest(".controls")) openTweak(null);
+  });
+  tw.querySelector('[data-act="reset"]').addEventListener("click", () => {
+    Object.assign(cfg, STREAMS); saveCfg();
+    if (cur.scr) { Object.assign(cur.scr, cur.scrDefaults); saveScr(cur); }
+    paintCfg(); twTiles.forEach(measure);
+  });
+  const copyBtn = tw.querySelector('[data-act="copy"]');
+  copyBtn.addEventListener("click", () => {
+    const done = (t) => { copyBtn.textContent = t; setTimeout(() => { copyBtn.textContent = "Copy settings"; }, 1200); };
+    const data = cur.scr ? { screen: cur.scr, outline: cfg } : cfg;
+    navigator.clipboard.writeText(JSON.stringify(data, null, 2)).then(() => done("Copied"), () => done("Couldn't copy"));
+  });
+  paintCfg();
+
+  // ── loop ──────────────────────────────────────────────────────────────────
+  let last = performance.now(), wt = 0;
+  const T0 = performance.now();
+  function frame(now) {
+    const dt = reduce ? 0 : Math.min(0.05, (now - last) / 1000); last = now;
+    const w = workAt(now);
+    if (!reduce) wt += dt * w; else wt = 1.15;
+    const A = reduce ? 1 : EASE(clamp((now - appearAt) / 520));
+    const A2 = reduce ? 1 : EASE(clamp((now - appearAt - 220) / 420));
+    const c = rgb(state.color);
+    for (const tile of tiles) {
+      if (!tile.box) continue;
+      const { ctx } = tile;
+      ctx.clearRect(0, 0, tile.W, tile.H);
+      DRAW[tile.v.draw || tile.v.id](ctx, { ...tile, c, t: reduce ? 1.15 : (now - T0) / 1000, wt, dt, work: w, A, A2, surface });
+    }
+    requestAnimationFrame(frame);
+  }
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { measureAll(); appearAt = performance.now(); });
+  measureAll();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lumen — sample app</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<header class="site-header">
+  <nav class="nav">
+    <a class="brand" href="#">Lumen</a>
+    <div class="nav-links">
+      <a href="#features" class="active">Features</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#customers">Customers</a>
+    </div>
+    <button class="btn btn-small">Sign in</button>
+  </nav>
+</header>
+
+<main>
+  <section class="hero" id="hero">
+    <span class="eyebrow">New · Team spaces</span>
+    <h1>Design reviews that happen on the real thing</h1>
+    <p class="lede">Point at your running app, hand it to an agent, and watch the change land — together.</p>
+    <div class="hero-actions">
+      <button class="btn btn-primary">Start for free</button>
+      <button class="btn">Watch the demo</button>
+    </div>
+    <div class="hero-card">
+      <div class="hero-row"><span class="pill-tag">Button.tsx</span><span>Softer press state</span><span class="status-ok">Merged</span></div>
+      <div class="hero-row"><span class="pill-tag">Pricing.tsx</span><span>Align card heights</span><span class="status-wip">In progress</span></div>
+      <div class="hero-row"><span class="pill-tag">Nav.tsx</span><span>Active link underline</span><span class="status-wip">In progress</span></div>
+    </div>
+  </section>
+
+  <section class="features" id="features">
+    <h2>Everything in one place</h2>
+    <div class="feature-grid">
+      <article class="feature"><h3>Live cursors</h3><p>See where everyone is, and which element each agent is editing.</p></article>
+      <article class="feature"><h3>Cursor chat</h3><p>Press slash and type. Quick notes right where you point.</p></article>
+      <article class="feature"><h3>Bring your agent</h3><p>Claude Code, Codex or Cursor — everyone uses their own.</p></article>
+    </div>
+  </section>
+
+  <section class="pricing" id="pricing">
+    <h2>Simple pricing</h2>
+    <div class="price-grid">
+      <div class="card">
+        <h3>Starter</h3>
+        <div class="price">$0</div>
+        <p>For trying it with a friend.</p>
+        <button class="btn">Choose Starter</button>
+      </div>
+      <div class="card card-featured">
+        <h3>Team</h3>
+        <div class="price">$12<span>/seat</span></div>
+        <p>Unlimited rooms and agents.</p>
+        <button class="btn btn-primary">Choose Team</button>
+      </div>
+      <div class="card">
+        <h3>Studio</h3>
+        <div class="price">$29<span>/seat</span></div>
+        <p>SSO, audit log, priority support.</p>
+        <button class="btn">Contact sales</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="signup" id="customers">
+    <h2>Get the changelog</h2>
+    <form class="signup-form" onsubmit="event.preventDefault()">
+      <input type="email" placeholder="you@company.com" aria-label="Email" />
+      <button class="btn btn-primary">Subscribe</button>
+    </form>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>© 2026 Lumen</span>
+  <a href="#">Privacy</a>
+  <a href="#">Terms</a>
+</footer>
+</body>
+</html>

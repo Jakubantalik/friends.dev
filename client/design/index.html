@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Refine design system · Friends.dev</title>
+<link rel="stylesheet" href="/design/refine.css" />
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page-bg); color: var(--c-text); font: 400 14px/1.5 var(--font);
+    -webkit-font-smoothing: antialiased; padding: 48px 16px 96px; display: flex; justify-content: center; }
+  main { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 16px; }
+  header h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.3px; }
+  header p { margin: 4px 0 0; color: var(--c-text-mut); font-size: 13px; }
+  section { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
+  h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .note { margin: 0; color: var(--c-text-mut); font-size: 12.5px; }
+  .note code, td code { font: 400 11.5px/1 var(--font-mono); background: var(--c-field-bg); padding: 2px 5px; border-radius: 5px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .sw { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--c-text-mut); min-width: 0; }
+  .sw i { flex: none; width: 22px; height: 22px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--c-hairline2); }
+  .sw span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .stage { position: relative; min-height: 72px; border-radius: 12px; background: var(--c-field-bg); padding: 16px; display: flex; align-items: center; gap: 12px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  td { padding: 6px 0; border-top: 1px solid var(--c-line); vertical-align: top; }
+  td:first-child { width: 42%; color: var(--c-text); font-weight: 500; }
+  td:last-child { color: var(--c-text-mut); }
+  .menu { position: absolute; left: 16px; top: 58px; width: 200px; padding: 6px; background: var(--surface); border-radius: 12px; box-shadow: var(--menu-shadow); z-index: 2; }
+  .menu button { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; color: var(--c-text); cursor: pointer; }
+  .menu button:hover { background: var(--c-ghost-h); }
+  .side { position: absolute; top: 10px; right: 10px; bottom: 10px; width: 200px; padding: 14px; font-size: 13px; }
+  .toasts { position: absolute; left: 50%; bottom: 16px; width: 0; height: 0; }
+  .count { position: relative; }
+  .tt-host { position: relative; }
+  .lines .t-reveal { display: block; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header class="t-reveal">
+    <h1>Refine design system</h1>
+    <p>The look and motion of the Friends.dev overlay. Served from this machine at <b>/design/refine.css</b>, with Inter at <b>/design/fonts/</b>. Follows your system's light or dark mode.</p>
+  </header>
+
+  <section class="r-card t-reveal" style="--d:1">
+    <h2>Color</h2>
+    <div class="grid" id="colors"></div>
+  </section>
+
+  <section class="r-card t-reveal" style="--d:2">
+    <h2>Type and controls</h2>
+    <p class="note">Inter, 13px/500 for UI. Buttons press to <code>scale 0.96</code>.</p>
+    <div class="row">
+      <button class="btn-blue">Primary</button>
+      <button class="btn-sec">Secondary</button>
+      <button class="chip">Chip</button>
+      <button class="chip" aria-pressed="true">Chip on</button>
+      <button class="ib" aria-label="Icon button"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+      <kbd>C</kbd>
+    </div>
+    <input class="r-input" placeholder="Field" style="max-width: 280px" />
+  </section>
+
+  <section class="r-card t-reveal" style="--d:3">
+    <h2>Motion</h2>
+    <p class="note">Every animation is a transitions.dev recipe, tuned through the tokens in refine.css. Pro recipes are marked.</p>
+
+    <div class="stage" style="min-height:200px; align-items:flex-start">
+      <button class="btn-sec" id="dd-btn">05 Menu dropdown</button>
+      <div class="menu t-dropdown" id="dd"><button>Rename</button><button>Duplicate</button><button>Delete</button></div>
+      <button class="btn-sec" id="panel-btn">07 Panel reveal</button>
+      <div class="side r-card t-panel-slide" id="side" data-open="false" data-phase="opening">Comments and activity</div>
+    </div>
+
+    <div class="stage">
+      <div class="t-tabs" id="tabs" style="--n:3;--i:0;width:300px" role="tablist">
+        <span class="t-tabs-pill"></span>
+        <button class="t-tab" role="tab" aria-selected="true">Comments</button>
+        <button class="t-tab" role="tab" aria-selected="false">Activity</button>
+        <button class="t-tab" role="tab" aria-selected="false">Files</button>
+      </div>
+      <span class="note">16 Tabs sliding</span>
+      <button class="t-toggle" id="toggle" role="switch" aria-checked="false" data-on="false" aria-label="Toggle"><span class="t-toggle-thumb"></span></button>
+      <span class="note">27 Toggle</span>
+    </div>
+
+    <div class="stage">
+      <button class="ib count" id="badge-btn" aria-label="Badge" style="background:var(--surface); box-shadow:var(--shadow-btn); width:40px; height:40px; border-radius:40px">
+        <svg viewBox="0 0 20 20" width="18" height="18"><path d="M3.25 16.75V10a6.75 6.75 0 1 1 6.75 6.75H3.25z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <span class="t-badge" data-open="false"><span class="t-badge-dot">3</span></span>
+      </button>
+      <span class="note">03 Notification badge (click)</span>
+      <span class="tt-host"><button class="btn-sec" id="tt-a">Anna</button> <button class="btn-sec" id="tt-b">Leo, Cursor</button></span>
+      <span class="note">17 Tooltip</span>
+      <div class="t-tt" id="tt" data-show="false"><span id="tt-text"></span></div>
+    </div>
+
+    <div class="stage">
+      <span class="t-check-blur-wrap" id="check-wrap"><span class="t-check-badge" id="check" data-state="spinning" style="--check-mark-len:13">
+        <span class="t-check-ring"></span><span class="t-check-arc"></span><span class="t-check-fill"></span>
+        <span class="t-check-disc"><svg viewBox="0 0 24 24"><path class="t-check-mark" d="M8 12.5L10.8 15.5L16.4 9.5"/></svg></span>
+      </span></span>
+      <button class="btn-sec" id="check-btn">Spinner to check (Pro)</button>
+      <span class="t-shimmer" data-text="Editing Hero.tsx">Editing Hero.tsx</span>
+      <span class="note">15 Shimmer text</span>
+    </div>
+
+    <div class="stage" style="min-height:150px; align-items:flex-start">
+      <button class="btn-sec" id="toast-btn">32 Banner stacking</button>
+      <span class="note" style="margin-top:7px">Hover the stack to spread it</span>
+      <div class="toasts t-stack" id="toasts"></div>
+    </div>
+
+    <div class="stage">
+      <button class="btn-sec" id="lines-btn">18 Texts reveal</button>
+      <div class="lines" id="lines"></div>
+    </div>
+    <p class="note">The overlay also uses the Pro <b>smoky dissolve</b> when a comment thread is deleted (client/motion/smoky-dissolve.js).</p>
+  </section>
+
+  <section class="r-card t-reveal" style="--d:4">
+    <h2>Where each recipe is used</h2>
+    <table>
+      <tr><td>05 Menu dropdown</td><td>People popover, join card, comment thread card</td></tr>
+      <tr><td>07 Panel reveal (Refine side panel)</td><td>Comments and activity panel</td></tr>
+      <tr><td>16 Tabs sliding</td><td>Comments / Activity tabs, coding-agent picker</td></tr>
+      <tr><td>27 Toggle</td><td>Live sync switch</td></tr>
+      <tr><td>17 Tooltip</td><td>Avatar tooltips on the dock</td></tr>
+      <tr><td>32 Banner stacking + 22 Toast</td><td>All toasts</td></tr>
+      <tr><td>03 Notification badge</td><td>Unread comments; comment pins popping in</td></tr>
+      <tr><td>11 Avatar group hover</td><td>Avatars in the dock</td></tr>
+      <tr><td>15 Shimmer text</td><td>What an agent is doing right now</td></tr>
+      <tr><td>04 Text states swap</td><td>Cursor chat, agent status changes, Copy → Copied</td></tr>
+      <tr><td>18 Texts reveal</td><td>New comments, panel items, this page</td></tr>
+      <tr><td>01 Card resize</td><td>Comment pin preview, element boxes, cursor chat tag</td></tr>
+      <tr><td>21 Accordion (chevron)</td><td>Dock chevron</td></tr>
+      <tr><td>Spinner to check morph (Pro)</td><td>Agent status: working, then done</td></tr>
+      <tr><td>Smoky dissolve (Pro)</td><td>Deleting a comment thread</td></tr>
+    </table>
+  </section>
+</main>
+<script>
+  const css = getComputedStyle(document.documentElement);
+  const ms = (n, f) => { const v = css.getPropertyValue(n).trim(); const x = parseFloat(v); return isFinite(x) ? (v.endsWith("ms") ? x : v.endsWith("s") ? x * 1000 : x) : f; };
+  const $ = (id) => document.getElementById(id);
+
+  // Color tokens, read live so light and dark both show.
+  const tokens = ["--c-text", "--c-text-mut", "--c-text-faint", "--c-blue", "--c-blue-bg", "--c-sec", "--c-field-bg", "--c-line",
+    "--surface", "--surface-h", "--page-bg", "--tt-bg", "--c-success", "--c-warn", "--c-danger"];
+  $("colors").innerHTML = tokens.map((t) => `<div class="sw"><i style="background:var(${t})"></i><span>${t.slice(2)}</span></div>`).join("");
+
+  // 05 dropdown
+  const dd = $("dd");
+  $("dd-btn").onclick = () => {
+    if (dd.classList.contains("is-open")) {
+      dd.classList.remove("is-open"); dd.classList.add("is-closing");
+      setTimeout(() => dd.classList.remove("is-closing"), ms("--dropdown-close-dur", 150));
+    } else { dd.classList.remove("is-closing"); dd.classList.add("is-open"); }
+  };
+  // 07 panel reveal
+  const side = $("side");
+  $("panel-btn").onclick = () => {
+    const open = side.dataset.open !== "true";
+    side.dataset.phase = open ? "opening" : "closing";
+    side.dataset.open = String(open);
+    if (!open) setTimeout(() => { side.style.transition = "none"; side.dataset.phase = "opening"; void side.offsetWidth; side.style.transition = ""; }, ms("--panel-close-dur", 350));
+  };
+  // 16 tabs
+  $("tabs").querySelectorAll(".t-tab").forEach((b, i, all) => b.onclick = () => {
+    $("tabs").style.setProperty("--i", i);
+    all.forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+  });
+  // 27 toggle
+  $("toggle").onclick = (e) => {
+    const t = e.currentTarget; const on = t.dataset.on !== "true";
+    t.classList.add("is-init"); t.dataset.on = String(on); t.setAttribute("aria-checked", String(on));
+  };
+  // 03 badge
+  $("badge-btn").onclick = () => { const b = $("badge-btn").querySelector(".t-badge"); b.dataset.open = String(b.dataset.open !== "true"); };
+  // 17 tooltip: travels between triggers
+  const tt = $("tt");
+  function place(btn, text) {
+    $("tt-text").textContent = text;
+    const w = Math.ceil($("tt-text").getBoundingClientRect().width + 20);
+    const r = btn.getBoundingClientRect();
+    const set = () => { tt.style.width = w + "px"; tt.style.setProperty("--tt-x", Math.round(r.left + r.width / 2 - w / 2) + "px"); tt.style.setProperty("--tt-y", Math.round(r.top - tt.offsetHeight - 8) + "px"); };
+    if (tt.dataset.show !== "true") { tt.style.transition = "none"; set(); void tt.offsetWidth; tt.style.transition = ""; } else set();
+    tt.dataset.show = "true";
+  }
+  [["tt-a", "Anna · here"], ["tt-b", "Leo · Cursor · editing Nav.tsx"]].forEach(([id, text]) => {
+    $(id).onpointerenter = () => place($(id), text);
+    $(id).onpointerleave = () => (tt.dataset.show = "false");
+  });
+  // (Pro) spinner to check
+  $("check-btn").onclick = () => {
+    const b = $("check"); const w = $("check-wrap");
+    b.dataset.state = b.dataset.state === "done" ? "spinning" : "done";
+    w.classList.add("is-crossing"); setTimeout(() => w.classList.remove("is-crossing"), ms("--check-fill-dur", 350) * 0.45);
+  };
+  // 32 banner stacking
+  let banners = []; let n = 0;
+  $("toast-btn").onclick = () => {
+    const el = document.createElement("div");
+    el.className = "r-toast t-stack-banner is-enter"; el.dataset.depth = "0";
+    el.textContent = ["Anna commented", "Live sync on", "Hero.tsx updated from Leo", "Invite command copied"][n++ % 4];
+    banners.unshift(el); $("toasts").appendChild(el);
+    banners = banners.filter((b, i) => {
+      if (i > 2) { b.classList.add("is-leaving"); setTimeout(() => b.remove(), ms("--stack-close", 250) + 60); return false; }
+      b.dataset.depth = String(i); return true;
+    });
+    void el.offsetWidth; el.classList.remove("is-enter");
+  };
+  $("toasts").onpointerover = () => $("toasts").classList.add("is-spread");
+  $("toasts").onpointerout = () => $("toasts").classList.remove("is-spread");
+  // 18 texts reveal
+  $("lines-btn").onclick = () => {
+    $("lines").innerHTML = ["Anna commented on the headline", "Leo replied", "Claude Code edited Hero.tsx"]
+      .map((t, i) => `<span class="t-reveal" style="--d:${i}">${t}</span>`).join("");
+  };
+</script>
+</body>
+</html>
