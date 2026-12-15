@@ -65,6 +65,8 @@ class Room {
   snapshot(selfConn) {
     const peers = [...this.peers.values()].filter((p) => p && p.conn !== selfConn);
     for (const [k, a] of this.agents) if (!freshAgents([a]).length) this.agents.delete(k);
+    // The host's tunnel address, once it's up (their helper's "live").
+    const live = peers.find((p) => p.role === "helper" && p.host && p.live)?.live;
     return {
       peers: peers.filter((p) => p.role === "browser").map(({ conn, user, page, cursor, cursorPath, pick }) => ({
         conn, user, page, cursor: cursor || null, ...(cursor && cursorPath ? { cursorPath } : {}), ...(pick ? { pick } : {}) })),
@@ -74,6 +76,7 @@ class Room {
       // viewers are never listed
       agents: [...this.agents.values()],
       name: this.nameOf(this.id),
+      ...(live ? { live } : {}),
     };
   }
 

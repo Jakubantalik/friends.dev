@@ -69,13 +69,12 @@ async function download(log) {
   return dest;
 }
 
-// A new quick-tunnel address only exists in DNS some seconds (up to about 20)
-// after cloudflared prints it. Anyone who looks it up before then gets "not
-// found", and their DNS resolver remembers that for a minute (the zone's
-// negative TTL), so an invite shared too early opens nothing. So the address
-// is announced only once Cloudflare's own name servers answer for it, asked
-// directly so no "not found" is left in anyone's cache, and the tunnel
-// reaches this helper (/health).
+// A new quick-tunnel address usually works within seconds of cloudflared
+// printing it, but on slow days Cloudflare takes a minute or two to publish
+// it in DNS, and now and then never does. The address is announced at once
+// (people can join right away), and checked meanwhile: Cloudflare's own name
+// servers are asked directly, so no "not found" is left in anyone's DNS
+// cache, then /health through the tunnel. One that never appears is replaced.
 let nameServers = null;
 function cloudflareNameServers() {
   nameServers ??= (async () => {
@@ -93,7 +92,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // "ok": the address works from anywhere. "dead": Cloudflare's name servers
 // still don't know it after dnsMs (usually it takes 5 to 20 seconds, on slow
 // days a minute or two), so get a new one. "unsure": it couldn't be checked
-// from here (a network that blocks outside DNS, a proxy): announce it anyway.
+// from here (a network that blocks outside DNS, a proxy).
 export async function waitUntilReachable(url, { gone = () => false, dnsMs = 180000, httpMs = 30000 } = {}) {
   const host = new URL(url).hostname;
   let resolver = null;
@@ -124,8 +123,9 @@ export async function waitUntilReachable(url, { gone = () => false, dnsMs = 1800
 
 // Starts a quick tunnel to http://127.0.0.1:<port>. onChange({ state, url })
 // fires with state "starting" | "on" | "off" (off carries a reason); "on"
-// waits until the address works (waitUntilReachable). A dropped tunnel
-// restarts with backoff; each start gets a new address.
+// comes as soon as cloudflared has an address. A dropped tunnel, or one whose
+// address never works (waitUntilReachable), restarts with backoff; each start
+// gets a new address.
 export function startTunnel({ port, log = () => {}, onChange = () => {} }) {
   let child = null;
   let stopped = false;
@@ -161,17 +161,14 @@ export function startTunnel({ port, log = () => {}, onChange = () => {} }) {
       const m = seen.match(URL_RE);
       if (!m) return;
       found = true;
+      backoff = 2000;
+      set({ state: "on", url: m[0] });
       waitUntilReachable(m[0], { gone }).then((result) => {
-        if (gone()) return;
-        if (result === "dead") {
-          // Exiting restarts cloudflared (with backoff) for a new address.
-          log(`  The tunnel address didn't open; getting a new one…`);
-          try { proc.kill(); } catch {}
-          return;
-        }
-        if (result === "unsure") log(`  Couldn't check the tunnel address from here; if the invite doesn't open, wait a few seconds and try again.`);
-        backoff = 2000;
-        set({ state: "on", url: m[0] });
+        if (gone() || result !== "dead") return;
+        // Exiting restarts cloudflared (with backoff) for a new address,
+        // and the new invite is printed.
+        log(`  Cloudflare never opened the tunnel address; getting a new one…`);
+        try { proc.kill(); } catch {}
       });
     };
     proc.stdout.on("data", scan);

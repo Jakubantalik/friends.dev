@@ -486,6 +486,9 @@ async function run(args, { joining }) {
     // page to put the overlay in (run it, and you see your own edits live,
     // with everyone's cursors).
     onCopied: joining ? () => overlayOnCopy() : null,
+    // Joined over the host's network: the link to their app arrives once
+    // their tunnel is up (and changes if it restarts).
+    onAppLink: joining ? (url) => appLinkArrived(url) : null,
     copySince,
     // --as <id>: be the person with that id in the room (a browser tab), so
     // you and your agent are one row in the room.
@@ -527,6 +530,19 @@ async function run(args, { joining }) {
   }
   // The copy from the host arrived after the start (an empty folder then):
   // add the overlay now. Taken out again when you stop, like any other.
+  // The banner below shows the app link if it's already known; one that
+  // comes later (or changes) is printed when it does.
+  let bannerDone = false;
+  let shownAppLink = null;
+  function appLinkArrived(url) {
+    if (!bannerDone || !url || url === shownAppLink) return;
+    shownAppLink = url;
+    log("");
+    log(`  ${c.green("✓")} ${c.bold("See the app")} ${c.dim("— the host's tunnel is up: their app, live, with everyone's cursors and comments. Open it in a browser:")}`);
+    log(`    ${c.blue(url)}`);
+    log(c.dim("    Asked to run the app? This link is it, already running: no need to install or start this copy."));
+    log("");
+  }
   function overlayOnCopy() {
     if (!started) { setTimeout(overlayOnCopy, 200); return; }
     if (page || args.inject === false) return;
@@ -537,8 +553,8 @@ async function run(args, { joining }) {
     page = t.file;
     log(`  ${c.green("✓")} Added the overlay to ${c.bold(relative(CWD, page))}${t.framework ? c.dim(` (${t.framework}, dev only)`) : ""}. Run this copy's dev server to see your edits as you make them, with everyone's cursors.`);
   }
-  // Wait for the tunnel's address to work (usually 5 to 20 seconds) so the
-  // printed invite opens from anywhere.
+  // Wait for the tunnel's address (a few seconds) so the printed invite
+  // works from anywhere.
   if (!joining && args.tunnel !== false) {
     log(c.dim("\n  Opening a Cloudflare tunnel so teammates can join from anywhere…"));
     await Promise.race([helper.tunnelReady, new Promise((r) => setTimeout(r, 45000))]);
@@ -558,7 +574,14 @@ async function run(args, { joining }) {
     log(`  ${c.bold("See the app")} ${c.dim(seeApp)}`);
     log(`    ${c.blue(helper.hostApp)}`);
     log(c.dim(runNote));
+    shownAppLink = helper.hostApp;
+  } else if (joining && remote?.protocol === "http:" && roomKey) {
+    // Joined over the host's network: their app opens only through their
+    // tunnel, which isn't up yet.
+    log("");
+    log(c.dim("  The host's app opens through their tunnel link, which isn't up yet. The link shows up here once it is."));
   }
+  bannerDone = true;
   log("");
   if (page) {
     const fw = target.framework ? c.dim(` (${target.framework}, dev only)`) : "";
@@ -566,8 +589,9 @@ async function run(args, { joining }) {
     // above); the overlay in this copy is only for running it yourself.
     if (joining && helper.hostApp) log(c.dim(`  Also added the overlay to ${relative(CWD, page)}, for if you run this copy yourself.`));
     else log(`  ${c.green("✓")} Added the overlay to ${c.bold(relative(CWD, page))}${fw} — open your app and you'll see it`);
-  } else if (!(joining && helper.hostApp && !target.file && !target.framework)) {
-    // (Joined from a folder with no app of its own: the link above is the app.)
+  } else if (!(joining && !target.file && !target.framework)) {
+    // (Joined from a folder with no app of its own: the host's app link is
+    // the app, and a copy of the code comes with the overlay already in it.)
     const steps = manualSteps(target.framework, helper.port);
     if (args.inject !== false && target.file) log(`  ${c.dim(`No </body> found in ${relative(CWD, target.file)}.`)}`);
     if (target.framework && !target.file && args.inject !== false) log(`  ${c.dim(`${target.framework} project: add this once; it only loads in development.`)}`);
@@ -588,9 +612,9 @@ async function run(args, { joining }) {
     else if (shares) log(c.dim("    Your project isn't copied to them. Let them edit too: --edit, or Sharing settings in the dock."));
     if (reach === "anywhere") log(c.dim("    Works from any network while this runs. The address changes each time you start."));
     else if (reach === "starting") {
-      // Cloudflare can take a minute or two to publish a new address: print
-      // the from-anywhere invite here once it works.
-      log(c.dim("    The tunnel is still starting; the from-anywhere invite shows up here and in the dock once it works."));
+      // Cloudflare can be slow to hand out an address (or limit new ones for
+      // a while): print the from-anywhere invite here once there is one.
+      log(c.dim("    The tunnel is still starting; the from-anywhere invite shows up here and in the dock once it's up."));
       helper.tunnelReady.then((st) => {
         if (st && st.state === "on") log(`\n  ${c.green("✓")} ${c.bold("Tunnel ready")} ${c.dim("— invite from anywhere:")}\n    ${c.blue(helper.joinCmd)}\n`);
       });
@@ -607,10 +631,10 @@ async function run(args, { joining }) {
   agentsBanner(agents);
   if (args.bots) log(`\n  ${c.dim("Bots on: Anna (Codex) and Leo (Cursor) will wander around your page.")}`);
   log("");
-  // Joined a teammate's shared app: print no localhost address. Agents' apps
+  // Joined a teammate's room: print no localhost address. Agents' apps
   // (Codex, …) open the first one they see as a preview, and this helper's
   // status page isn't the app: the "See the app" link is.
-  log(c.dim(joining && helper.hostApp
+  log(c.dim(joining
     ? `  Ctrl-C to stop`
     : `  Status page: http://localhost:${helper.port}   ·   Ctrl-C to stop`));
   log("");

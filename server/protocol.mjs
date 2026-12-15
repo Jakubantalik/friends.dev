@@ -43,6 +43,15 @@ export function cleanUser(u = {}) {
   };
 }
 
+// The host's address from anywhere (their tunnel): an https origin, nothing
+// else. null: none (yet).
+export function cleanLive(u) {
+  if (typeof u !== "string" || u.length > 200) return null;
+  try {
+    const x = new URL(u);
+    return x.protocol === "https:" && x.origin === u.replace(/\/$/, "") && !x.username ? x.origin : null;
+  } catch { return null; }
+}
 
 export function cleanPage(p = {}) {
   return { path: clean(p?.path, 300), title: clean(p?.title, 120) };
@@ -268,6 +277,16 @@ export function handle(peer, msg, room) {
     case "user":
       peer.user = cleanUser({ ...msg.user, id: peer.user.id });
       room.broadcast({ t: "user", conn: peer.conn, user: peer.user }, true);
+      break;
+    case "live":
+      // The host's tunnel is up at this address, or not any more (null), so
+      // people who joined over the host's network can open the host's app
+      // from it. Only the host's own helper, as the room checked it, may say
+      // so. The room keeps it on the host's connection, so it goes when they
+      // do.
+      if (peer.role !== "helper" || !peer.host) break;
+      peer.live = cleanLive(msg.url);
+      room.broadcast({ t: "live", url: peer.live }, true);
       break;
     case "chat":
       // live: the text so far, sent as they type; without it, the sent

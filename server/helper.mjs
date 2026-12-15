@@ -203,9 +203,17 @@ export async function startHelper(opts) {
   // helper's status page.
   // The link carries who you are (u, n, c), so the browser that opens it is
   // you, and you and your agent are one person in the room.
-  const hostApp = () => (!isHost && key && remote && (remote.protocol === "https:")
-    ? `${remote.protocol}//${remote.host}/r/${roomId}#k=${key}&u=${me.id}` + (asUser ? "" : `&n=${encodeURIComponent(me.name)}&c=${String(me.color || "").replace("#", "")}`)
-    : null);
+  // Joined over the host's network (an http invite): the app opens only
+  // through the host's tunnel, whose address the room passes on once it's up
+  // (roomLive).
+  let roomLive = null;
+  const hostApp = () => {
+    if (isHost || !key || !remote) return null;
+    let base = remote.protocol === "https:" ? `${remote.protocol}//${remote.host}` : roomLive;
+    return base
+      ? `${base}/r/${roomId}#k=${key}&u=${me.id}` + (asUser ? "" : `&n=${encodeURIComponent(me.name)}&c=${String(me.color || "").replace("#", "")}`)
+      : null;
+  };
   const inviteProto = remote ? remote.protocol : "http:";
   const lanInvite = `${inviteProto}//${inviteHost}/r/${roomId}`;
   // The room key rides in the #fragment: browsers never send it to a server,
@@ -322,6 +330,7 @@ export async function startHelper(opts) {
     if (appOrigin?.origin === u.origin) return;
     appOrigin = new URL(u.origin);
     if (sharing()) log(`  Sharing your app (${u.host}) with everyone who opens the invite link`);
+    announceLive();
   }
   // The page the host is on, so a guest lands where the host is.
   const hostPath = () => {
@@ -379,6 +388,26 @@ export async function startHelper(opts) {
     else { outbox.push(m); if (outbox.length > 20) outbox.shift(); }
   };
   let passwordBlocked = false;
+  // The host, with the tunnel up: the room gets the tunnel's address, so
+  // people who joined over this network get the link to the app too. null
+  // when that ends (the room also drops it when this helper leaves).
+  let liveSent;
+  let liveUrl = () => (isHost && tunnelState?.state === "on" && tunnelState.url) || null;
+  function announceLive(force = false) {
+    const u = liveUrl();
+    if (!force && u === liveSent) return;
+    liveSent = u;
+    if (isHost && ws?.readyState === 1) ws.send(JSON.stringify({ t: "live", url: u }));
+  }
+  // A joiner: the room passed the host's tunnel address on (or dropped it).
+  // Joined over the host's network, that's when the app link appears
+  // (opts.onAppLink prints it).
+  function noteLive(u) {
+    const before = hostApp();
+    roomLive = typeof u === "string" ? u : null;
+    const now = hostApp();
+    if (now && now !== before) opts.onAppLink?.(now);
+  }
   // Proof that this is the host's own helper, so the room can tell joiners
   // whether the host is online: a secret only this process knows.
   const hostHeaders = () => !isHost ? {}
@@ -416,6 +445,7 @@ export async function startHelper(opts) {
       state.connected = true;
       ws.send(JSON.stringify({ t: "hello", role: "helper", user: me }));
       while (outbox.length) ws.send(JSON.stringify(outbox.shift()));
+      if (liveUrl()) announceLive(true);
       // Offer teammates what you changed since your last commit. (Joined as a
       // browser tab's person: once you have their name, after the welcome.)
       if (!asUser) sync?.offerChanges();
@@ -432,6 +462,7 @@ export async function startHelper(opts) {
         hostConns = new Set((m.helpers || []).filter((h) => h.host).map((h) => h.conn));
         // An older room says nothing: take the host as online.
         hostOnline = m.hostOnline !== false || hostConns.size > 0;
+        noteLive(m.live);
         tellHost(hostOnline);
         adoptBrowserSelf();
         if (asUser) sync?.offerChanges();
@@ -446,6 +477,7 @@ export async function startHelper(opts) {
       else if (m.t === "leave") {
         state.peers = state.peers.filter((p) => p.conn !== m.conn);
       }
+      else if (m.t === "live") noteLive(m.url);
       else if (m.t === "user") {
         const p = state.peers.find((x) => x.conn === m.conn);
         if (p) p.user = m.user;
@@ -765,9 +797,13 @@ export async function startHelper(opts) {
     // "run the app", rather than starting this copy).
     const app = hostApp();
     let appNote = "The host's app, running live, with everyone's cursors and comments. Open it in a browser; there's no need to install or start this copy.";
+    // Joined over the host's network, before their tunnel is up: no link yet.
+    const waiting = !isHost && !app && key && remote?.protocol === "http:";
     const appInfo = app ? {
       app,
       appNote,
+    } : waiting ? {
+      appNote: "Joined over the host's network: the host's app opens only through their tunnel link, which isn't up yet (or they started without one). Once it is, `app` appears here; ask again in a minute rather than starting this copy, unless your user wants a local run.",
     } : {};
     return {
       room: roomId, roomName, host: isHost, ...(isHost ? { invite: invite() } : {}), ...appInfo, reach: reach(), you: me.name, people: [...people.values()], agents,
@@ -1141,6 +1177,7 @@ export async function startHelper(opts) {
         log,
         onChange: (st) => {
           tunnelState = st;
+          announceLive();
           if (st.state === "on" && lastUrl && st.url !== lastUrl) log(`  Tunnel restarted with a new address. New invite: ${joinCmd()}`);
           if (st.state === "on") lastUrl = st.url;
           if (st.state === "off" && st.reason) log(`  Tunnel off: ${st.reason}`);
