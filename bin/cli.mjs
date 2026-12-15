@@ -12,7 +12,7 @@ import { join, resolve, relative, basename, dirname, sep } from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import { userInfo } from "node:os";
 import { createInterface } from "node:readline/promises";
-import { startHelper, readPrefs, writePrefs } from "../server/helper.mjs";
+import { startHelper, readPrefs, writePrefs, prefsWriteError } from "../server/helper.mjs";
 import { newRoomId } from "../server/room.mjs";
 import { runMcp } from "../server/mcp.mjs";
 import { hostAgent } from "../server/agents.mjs";
@@ -106,6 +106,15 @@ function help() {
 // ── account (free, needed to host) ───────────────────────────────────────────
 const PREFS_SOURCE = "~/.friends.dev.json";
 
+// Said instead of a sign-in whose key couldn't be kept (see prefsWriteError):
+// checked before the browser opens, so nobody signs in for a key that's lost.
+function cantSaveNote(code, then) {
+  log(`  ${c.bold("Your sign-in can't be saved here:")} ${PREFS_SOURCE} isn't writable ${c.dim(`(${code})`)}.`);
+  log(c.dim(`  Coding agents often run commands in a sandbox that blocks it. ${then}`));
+  log(`  Run this again with write access to ${PREFS_SOURCE} and ~/.friends.dev/ ${c.dim("(agents: ask for it)")}, and you sign in once.`);
+  log(c.dim("  Or sign in from your own terminal: npx friends.dev login"));
+}
+
 // Hosting a room, local or cloud, needs a free account. The first time, this
 // opens the browser to sign up, waits for the key and saves it, then the room
 // starts as usual. Joining never comes through here.
@@ -127,13 +136,20 @@ async function ensureAccount(args) {
   log("");
   log(`  ${c.bold("Hosting a room needs a free Friends.dev account.")}`);
   log(c.dim("  Once per machine: signed in on friends.dev, it's one click. Joining a teammate's room never needs one."));
+  const cantSave = prefsWriteError();
+  if (cantSave) {
+    cantSaveNote(cantSave, "Stopped before sign-in, so you don't sign in twice.");
+    log("");
+    process.exit(1);
+  }
   const res = await browserLogin({ log });
   if (!res) {
     log(c.dim("  No room started. Run this again, or sign in first: npx friends.dev login\n"));
     process.exit(1);
   }
-  saveLicense(res.license);
-  log(`  ${c.green("✓")} Signed in. Key saved to ${PREFS_SOURCE}`);
+  const notSaved = saveLicense(res.license);
+  if (notSaved) log(`  ${c.green("✓")} Signed in, for this run only: the key couldn't be saved to ${PREFS_SOURCE} ${c.dim(`(${notSaved})`)}.`);
+  else log(`  ${c.green("✓")} Signed in. Key saved to ${PREFS_SOURCE}`);
   return { key: res.license, source: PREFS_SOURCE };
 }
 
@@ -212,7 +228,13 @@ async function login(args) {
       log(`\n  That key doesn't belong to an account. Sign up instead: ${c.bold("npx friends.dev login")}\n`);
       process.exit(1);
     }
-    saveLicense(given.trim());
+    const notSaved = saveLicense(given.trim());
+    if (notSaved) {
+      log("");
+      cantSaveNote(notSaved, "Nothing was saved.");
+      log("");
+      process.exit(1);
+    }
     log(`\n  ${c.green("✓")} Saved. Start a room with: ${c.bold("npx friends.dev")}\n`);
     return;
   }
@@ -222,9 +244,20 @@ async function login(args) {
     return;
   }
   log("");
+  // Signing in only to lose the key would waste it: stop first.
+  const cantSave = prefsWriteError();
+  if (cantSave) {
+    cantSaveNote(cantSave, "Stopped before sign-in, so you don't sign in twice.");
+    log("");
+    process.exit(1);
+  }
   const res = await browserLogin({ log });
   if (!res) process.exit(1);
-  saveLicense(res.license);
+  const notSaved = saveLicense(res.license);
+  if (notSaved) {
+    log(`  The key couldn't be saved to ${PREFS_SOURCE} (${notSaved}). Run this again where it can be written.\n`);
+    process.exit(1);
+  }
   log(`  ${c.green("✓")} Signed in. Key saved to ${PREFS_SOURCE}`);
   log(`  Start a room: ${c.bold("npx friends.dev")}`);
   if (res.plan === "free") log(c.dim("  Your plan is Free: cloud rooms (--cloud) need Lite Cloud (npx friends.dev upgrade)."));

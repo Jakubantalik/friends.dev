@@ -106,7 +106,10 @@
       name: saved.name || CFG.me.name,
       color: saved.color || CFG.me.color || PALETTE[Math.floor(Math.random() * PALETTE.length)],
       agentChoice: saved.agentChoice || CFG.me.agentChoice || "auto",
-      joined: Boolean(saved.joined),
+      // The host started the room, so they're in it from the first load, with
+      // the name and color from their CLI (they can't leave their own room).
+      // Joiners pick theirs on the join card first.
+      joined: Boolean(CFG.host) || Boolean(saved.joined),
     };
   }
   me.agent = effectiveAgent(me.agentChoice);
@@ -402,7 +405,7 @@
   .rename .r-input { display: block; height: 26px; padding: 0 7px; font-size: 13px; font-weight: 600; line-height: 16px; }
   #inv-email .r-input, #pw-form .r-input { flex: 1; min-width: 0; height: 32px; font-size: 12.5px; }
   #inv-email .btn-sec, #pw-form .btn-sec { flex: none; }
-  .card-head p { margin: 2px 0 0; font-size: 12px; font-weight: 400; line-height: 15px; color: var(--c-text-mut); }
+  .card-head p { margin: 2px 0 0; font-size: 12px; font-weight: 400; line-height: 16px; color: var(--c-label); }
   .count { font-size: 12px; color: var(--c-text-faint); font-variant-numeric: tabular-nums; }
   .list { max-height: 300px; overflow-y: auto; padding: 0 6px 6px; display: flex; flex-direction: column; gap: 1px; scrollbar-width: thin; }
   .row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; border: none; background: transparent;
@@ -555,6 +558,8 @@
   /* A disabled item that says why, with a way to get it: a regular item
      (same height and padding as the rest), then its own line of help text. */
   .m-group { display: flex; flex-direction: column; }
+  /* Descriptive text (notes and explanations under a title or setting) all
+     reads like this: 12px on 16px, in --c-label. */
   .m-desc { margin: 0; padding: 0 8px 8px; font-size: 12px; line-height: 16px; color: var(--c-label); text-wrap: pretty; }
   /* Blue links: the site's footnote-link style (a quiet underline 3px below
      the text that firms up on hover), in blue. */
@@ -572,7 +577,7 @@
   .m-chev svg, .m-check svg { width: 16px; height: 16px; display: block; }
   .m-check { visibility: hidden; color: var(--c-text); }
   .m-item[aria-checked="true"] .m-check { visibility: visible; }
-  .m-note { margin: 6px 8px 4px; font-size: 12px; font-weight: 400; line-height: 16px; color: var(--c-text-mut); }
+  .m-note { margin: 6px 8px 4px; font-size: 12px; font-weight: 400; line-height: 16px; color: var(--c-label); }
   .m-note[data-kind="ok"] { color: var(--c-success); }
   .m-note[data-kind="err"] { color: var(--c-danger); }
   .m-note[hidden] { display: none; }
@@ -636,7 +641,7 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sync-sub.is-warn { color: #a3700a; }
   .sync-sub.wrap { white-space: normal; }
-  .inv-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--c-text-mut); }
+  .inv-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--c-label); }
   /* Each invite tab's own note, under both pages. */
   .inv-notes[data-page="link"] > [data-note="email"], .inv-notes[data-page="email"] > [data-note="link"] { display: none; }
 
@@ -654,7 +659,7 @@
   .card.mmenu { width: 200px; }
   /* What the mode means, as a banner: amber when the code leaves this machine. */
   .share-banner { display: flex; gap: 8px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--c-fill) 50%, transparent); }
-  .share-banner p { margin: 0; font-size: 12px; line-height: 16px; color: var(--c-text-mut); }
+  .share-banner p { margin: 0; font-size: 12px; line-height: 16px; color: var(--c-label); }
   .share-banner strong { font-weight: 500; color: var(--c-text); }
   .share-banner-icon { flex: none; display: flex; padding-top: 0; color: var(--c-text-faint); }
   .share-banner-icon svg { width: 16px; height: 16px; display: block; }
@@ -667,7 +672,8 @@
   .link-btn { appearance: none; border: 0; background: none; padding: 0; font: inherit; color: var(--c-blue, #0071e2); cursor: pointer; }
   .t-input.is-error { box-shadow: inset 0 0 0 1px #e5484d; }
 
-  /* toasts: 32 banner stacking, Refine toast surface */
+  /* toasts: one at a time (Refine toast surface, placed by the stack recipe's
+     .t-stack-banner, always at depth 0) */
   .toasts { position: fixed; left: 50%; bottom: 24px; width: 0; height: 0; pointer-events: none; }
   /* Narrow windows: a wide toast would slide under the dock, so sit above it. */
   @media (max-width: 1000px) { .toasts { bottom: 84px; } }
@@ -675,7 +681,12 @@
      the toast curve, but the fade runs on an even in-out curve. On the stock
      curve most of the opacity is gone in the first 50ms and the toast seems
      to vanish rather than fade. Both finish before the element is removed. */
-  .toast.t-stack-banner.is-closing, .toast.t-stack-banner.is-leaving {
+  .toast.t-stack-banner.is-closing {
+    transition: transform var(--toast-close) var(--toast-ease), opacity 300ms cubic-bezier(0.4, 0, 0.6, 1), filter 300ms cubic-bezier(0.4, 0, 0.6, 1); }
+  /* Replaced by a newer toast: shrinks, blurs and fades where it is while the
+     new one rises in over it. */
+  .toast.t-stack-banner.is-replaced { z-index: 0; pointer-events: none; transform-origin: 50% 50%;
+    transform: scale(0.9); opacity: 0; filter: blur(4px);
     transition: transform var(--toast-close) var(--toast-ease), opacity 300ms cubic-bezier(0.4, 0, 0.6, 1), filter 300ms cubic-bezier(0.4, 0, 0.6, 1); }
   .toast .dot, .preview-bar .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   /* A cloud room's preview: what the page is, and whether the host is around. */
@@ -833,6 +844,8 @@
   .p-item:active { background: var(--c-ghost-a); }
   .p-item.is-open { background: var(--c-control-on); box-shadow: var(--shadow-control-on); }
   .p-item.is-resolved { opacity: 0.6; }
+  /* No comment text under it (joined, edited): the sentence centres on the avatar. */
+  .p-item.is-line { align-items: center; }
   .p-item .av { margin: 0; box-shadow: none; width: 28px; height: 28px; font-size: 11px; flex: none; transform: none; }
   .p-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
   .p-top { display: flex; align-items: baseline; gap: 6px; font-size: 13px; line-height: 16px; color: var(--c-text); min-width: 0; }
@@ -849,9 +862,9 @@
   .p-meta > span:not(.p-tgt) { flex: none; white-space: nowrap; }
   .p-empty { margin: auto; padding: 32px 28px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
   .p-empty b { font-size: 13px; font-weight: 600; color: var(--c-text); }
-  .p-empty span { font-size: 12.5px; font-weight: 400; line-height: 17px; color: var(--c-text-mut); }
-  .p-foot { padding: 10px 14px 12px; border-top: 1px solid var(--c-line); font-size: 11.5px; font-weight: 400; color: var(--c-label); }
-  .p-foot .host-note { display: block; margin-top: 6px; line-height: 15px; text-wrap: pretty; }
+  .p-empty span { font-size: 12px; font-weight: 400; line-height: 16px; color: var(--c-label); }
+  .p-foot { padding: 10px 14px 12px; border-top: 1px solid var(--c-line); font-size: 12px; line-height: 16px; font-weight: 400; color: var(--c-label); }
+  .p-foot .host-note { display: block; margin-top: 6px; line-height: 16px; text-wrap: pretty; }
   .p-foot .host-note a, .m-desc a.own-line { display: block; width: fit-content; margin-top: 4px; }
 
 
@@ -1902,23 +1915,28 @@
   mychatInput.addEventListener("blur", () => setTimeout(() => closeChat(false), 80));
 
   // ── toasts ─────────────────────────────────────────────────────────────────
-  // transitions.dev banner stacking: the newest toast rises in at the front,
-  // older ones step back (two stay visible behind it), and hovering the stack
-  // spreads it so every button is reachable. Sticky toasts (with actions)
-  // are never pushed out; passing ones are.
-  let banners = []; // newest first
-  function restack() {
-    let i = 0;
-    banners = banners.filter((b) => {
-      if (i > 2 && !b.classList.contains("has-actions")) {
-        b.classList.add("is-leaving");
-        setTimeout(() => b.remove(), Math.max(300, cssMs("--stack-close", 250)) + 60);
-        return false;
-      }
-      b.dataset.depth = String(Math.min(i, 2));
-      i++;
-      return true;
-    });
+  // One at a time, never stacked: a new toast rises in where the last one was,
+  // and that one scales down, blurs and fades out in place (.is-replaced). A
+  // sticky toast (one with buttons: a conflict, an offer) still needs an
+  // answer, so it only steps aside and comes back when the toast that
+  // replaced it closes.
+  let shownToast = null; // the toast on screen
+  const asideToasts = []; // sticky toasts waiting to come back, oldest first
+  const toastOutMs = () => Math.max(300, cssMs("--toast-close", 250)) + 60;
+  function showToast(el) {
+    el.classList.remove("is-replaced", "is-closing");
+    el.classList.add("is-enter");
+    el.dataset.depth = "0";
+    toastsEl.appendChild(el);
+    void el.offsetWidth; // flush the rest pose, then release it
+    el.classList.remove("is-enter");
+    shownToast = el;
+  }
+  function replaceToast(el) {
+    el.classList.add("is-replaced");
+    if (el.classList.contains("has-actions")) asideToasts.push(el);
+    // Out of the page once faded, unless it came back in the meantime.
+    setTimeout(() => { if (el !== shownToast && el.classList.contains("is-replaced")) el.remove(); }, toastOutMs());
   }
   toastsEl.addEventListener("click", (e) => {
     if (e.target.closest("[data-rejoin]")) location.reload();
@@ -1926,30 +1944,27 @@
     if (again) { closeToast(again.closest(".toast")); retryFullRoom(); }
   });
   function closeToast(el) {
-    if (!el || !banners.includes(el)) return;
-    banners = banners.filter((b) => b !== el);
+    if (!el) return;
+    const aside = asideToasts.indexOf(el);
+    if (aside >= 0) { asideToasts.splice(aside, 1); return; } // answered while aside: already gone
+    if (el !== shownToast) return;
+    shownToast = null;
     el.classList.add("is-closing");
-    setTimeout(() => el.remove(), Math.max(300, cssMs("--toast-close", 250)) + 60);
-    restack();
+    setTimeout(() => el.remove(), toastOutMs());
+    const back = asideToasts.pop();
+    if (back) showToast(back);
   }
   // ms === 0 → sticky (stays until closed by code).
   function toast(html, ms) {
     const el = document.createElement("div");
-    el.className = "toast r-toast t-stack-banner is-enter";
-    el.dataset.depth = "0";
+    el.className = "toast r-toast t-stack-banner";
     el.innerHTML = html;
     if (el.querySelector("button")) el.classList.add("has-actions");
-    banners.unshift(el);
-    toastsEl.appendChild(el);
-    restack();
-    void el.offsetWidth; // flush the rest pose, then release it
-    el.classList.remove("is-enter");
+    if (shownToast) replaceToast(shownToast);
+    showToast(el);
     if (ms !== 0) setTimeout(() => closeToast(el), ms || 2600);
     return el;
   }
-  let spreadT = 0;
-  toastsEl.addEventListener("pointerover", () => { clearTimeout(spreadT); toastsEl.classList.add("is-spread"); });
-  toastsEl.addEventListener("pointerout", () => { clearTimeout(spreadT); spreadT = setTimeout(() => toastsEl.classList.remove("is-spread"), 160); });
 
   // ── dock, popover, join card ───────────────────────────────────────────────
   function people() {
@@ -3031,7 +3046,7 @@
     if (!take) return;
     if (editable(document.activeElement) || editable(root.activeElement)) return;
     const k = keyedConflict();
-    if (!k) return;
+    if (!k || k.el !== shownToast) return; // stepped aside for a newer toast
     e.preventDefault();
     if (k.el.dataset.resolving) return;
     const b = k.el.querySelector(`[data-take="${take}"]`);
@@ -4091,7 +4106,7 @@
     }[a.kind];
     if (!sentence) return "";
     const clickable = a.thread && threads.has(a.thread);
-    return `<button class="p-item" ${clickable ? `data-thread="${esc(a.thread)}"` : 'tabindex="-1" style="cursor:default"'}>
+    return `<button class="p-item${a.text ? "" : " is-line"}" ${clickable ? `data-thread="${esc(a.thread)}"` : 'tabindex="-1" style="cursor:default"'}>
       ${miniAv(a.by, a.agent && a.agent.key)}
       <span class="p-body">
         <span class="p-top"><span class="p-sent">${sentence}</span><span class="ago">${ago(a.at)}</span></span>

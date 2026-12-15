@@ -7,7 +7,7 @@
 //    its cursor at an element and post a status line
 
 import { createServer } from "node:http";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir, networkInterfaces } from "node:os";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
@@ -43,8 +43,24 @@ export function colorFor(seed) {
 export function readPrefs() {
   try { return JSON.parse(readFileSync(PREFS, "utf8")); } catch { return {}; }
 }
+// Returns null once saved, else the error code (EPERM when a sandbox blocks
+// it): callers that only keep a preference can ignore it.
 export function writePrefs(p) {
-  try { writeFileSync(PREFS, JSON.stringify(p, null, 2) + "\n"); } catch {}
+  try { writeFileSync(PREFS, JSON.stringify(p, null, 2) + "\n"); return null; } catch (err) { return err.code || "error"; }
+}
+
+// Whether ~/.friends.dev.json can be written here, without changing it: null
+// if so, else the error code. Some coding agents run commands in a sandbox
+// that blocks writes to the home folder, so a key saved there would be lost.
+export function prefsWriteError() {
+  const existed = existsSync(PREFS);
+  try {
+    closeSync(openSync(PREFS, "a"));
+    if (!existed) rmSync(PREFS, { force: true });
+    return null;
+  } catch (err) {
+    return err.code || "error";
+  }
 }
 
 export function lanAddress() {

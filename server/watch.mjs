@@ -282,6 +282,14 @@ export function startWatcher(root, onEdit) {
       clearTimeout(timers.get(rel));
       timers.set(rel, setTimeout(() => { timers.delete(rel); handle(rel); }, 120));
     });
+    // A watcher can also fail later (EMFILE in a sandbox or with a low open
+    // file limit). Unhandled, that error would end the whole room: stop
+    // watching instead, as when the watcher can't start.
+    watcher.on("error", (err) => {
+      try { watcher.close(); } catch {}
+      watcher = null;
+      process.stderr.write(`! file watcher stopped (${err.code || err.message}) — agent cursors will only follow MCP calls\n`);
+    });
   } catch (err) {
     process.stderr.write(`! file watcher unavailable (${err.message}) — agent cursors will only follow MCP calls\n`);
   }

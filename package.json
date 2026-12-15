@@ -1,6 +1,6 @@
 {
   "name": "friends.dev",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "Live multiplayer for your localhost app — colorful cursors for people and their coding agents (Claude Code, Codex, Cursor).",
   "type": "module",
   "bin": {

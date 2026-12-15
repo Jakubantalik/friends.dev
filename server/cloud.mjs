@@ -28,8 +28,9 @@ export function findLicense(flag) {
   return null;
 }
 
+// Returns null once saved, else the error code (see writePrefs).
 export function saveLicense(key) {
-  writePrefs({ ...readPrefs(), license: key });
+  return writePrefs({ ...readPrefs(), license: key });
 }
 
 export function forgetLicense() {
@@ -158,6 +159,7 @@ export async function browserLogin({ api = apiUrl(), log = console.log } = {}) {
     : start.url;
   log(`  Opening your browser to sign in (code ${start.code}).`);
   log(`  If it doesn't open: ${url}`);
+  log("  Waiting for you to sign in. Keep this running: the room starts here once you're in.");
   openBrowser(url);
   const deadline = Date.now() + (start.expires_in || 900) * 1000;
   while (Date.now() < deadline) {
