@@ -29,6 +29,8 @@ export function ignored(rel) {
   if (parts.some((p) => IGNORE_DIRS.has(p))) return true;
   const base = parts[parts.length - 1];
   if (base.startsWith(".") || base.endsWith(".log") || base.endsWith("~")) return true;
+  // Next.js writes it for this machine's dev server or build: not code.
+  if (base === "next-env.d.ts") return true;
   if (/lock(\.json|\.yaml)?$|\.lockb$/.test(base)) return true;
   if (/secret|credential|service-account|\.pem$|\.key$/i.test(base)) return true;
   return !TEXT_EXT.has(extname(base).toLowerCase());
@@ -92,6 +94,19 @@ function enclosingSelector(lines, i) {
   return null;
 }
 
+// Where the <style> block holding line `i` of an HTML-like file starts (the
+// line after its <style> tag), or -1 when the line isn't CSS in a <style>.
+function styleBlockStart(lines, i) {
+  for (let j = i; j >= 0 && i - j < 400; j--) {
+    const l = lines[j];
+    const open = l.lastIndexOf("<style");
+    const close = l.lastIndexOf("</style");
+    if (close !== -1 && close > open) return -1;
+    if (open !== -1) return j === i ? -1 : j + 1;
+  }
+  return -1;
+}
+
 // Pull human-visible strings, classes and ids out of changed source lines.
 function extractHints(lines, idx, ext) {
   const text = [];
@@ -103,6 +118,15 @@ function extractHints(lines, idx, ext) {
     const l = lines[i];
     if (isStyle) {
       const sel = enclosingSelector(lines, i);
+      if (sel) selectors.push(...sel.split(",").map((s) => s.trim()).filter((s) => !/[&%]|^\d/.test(s)));
+      continue;
+    }
+    // CSS in a <style> block of a page or component (.html, .vue, .svelte,
+    // .astro): its selectors, as in a stylesheet. An agent restyling the
+    // header there edits no markup the box could follow otherwise.
+    const from = styleBlockStart(lines, i);
+    if (from !== -1) {
+      const sel = enclosingSelector(lines.slice(from, i + 1), i - from);
       if (sel) selectors.push(...sel.split(",").map((s) => s.trim()).filter((s) => !/[&%]|^\d/.test(s)));
       continue;
     }

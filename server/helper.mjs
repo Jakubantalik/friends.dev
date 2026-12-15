@@ -7,10 +7,10 @@
 //    its cursor at an element and post a status line
 
 import { createServer } from "node:http";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir, networkInterfaces } from "node:os";
-import { createHash } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { attachRooms, fileStore } from "./room.mjs";
@@ -20,6 +20,10 @@ import { agentDetector, hostAgent, AGENT_LABELS } from "./agents.mjs";
 import { startBots } from "./bots.mjs";
 import { createSync, validKey } from "./sync.mjs";
 import { startTunnel } from "./tunnel.mjs";
+import { cleanRoomName } from "./protocol.mjs";
+import { createAppProxy, ACCESS_COOKIE, page as guestPage } from "./app-proxy.mjs";
+import { findClone, cloneInto, remoteId, cleanRemote } from "./repo.mjs";
+import { startPreview, relayUploader } from "./preview.mjs";
 
 const PKG_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const VERSION = (() => {
@@ -73,6 +77,10 @@ function allowedOrigin(origin) {
   }
 }
 const isLoopback = (addr) => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(addr);
+// Nothing but dotfiles (.git, .DS_Store…): somewhere to put a copy of the code.
+function emptyFolder(dir) {
+  try { return readdirSync(dir).every((n) => n.startsWith(".")); } catch { return false; }
+}
 
 function readBody(req, limit = 16 * 1024) {
   return new Promise((resolve) => {
@@ -108,14 +116,24 @@ function listen(server, port, tries = 10) {
 export async function startHelper(opts) {
   const { root, port: wantPort = 7340, hosting, roomId, remote, bots = false, log = console.log } = opts;
   const prefs = readPrefs();
+  // The host started the room (local or cloud); everyone else joined it.
+  // Only the host invites people and names the room.
+  const isHost = Boolean(opts.host);
+  // The host's helper shows this to its own room, which marks it as the host.
+  const hostSecret = isHost ? createHash("sha256").update(String(Math.random()) + Date.now() + process.pid).digest("hex") : null;
+  let roomName = cleanRoomName(opts.roomName || "");
 
   // Your identity. The browser can change it from the join card.
   // The agent is detected (agent CLIs running in this folder) unless you
   // picked one in the join card: agentChoice is "auto" or an agent key.
   const detected = hostAgent() || null;
   const choice = prefs.me?.agentChoice;
+  // --as <id> (joining): take the id of the browser tab that copied the join
+  // command, so that person and their agent are one person in the room. Only
+  // for this run; your saved identity stays as it was.
+  const asUser = !isHost && /^[a-z0-9-]{4,40}$/.test(opts.asUser || "") ? opts.asUser : null;
   const me = {
-    id: prefs.me?.id || createHash("sha1").update(homedir() + Math.random()).digest("hex").slice(0, 12),
+    id: asUser || prefs.me?.id || createHash("sha1").update(homedir() + Math.random()).digest("hex").slice(0, 12),
     name: opts.name || prefs.me?.name || "You",
     color: prefs.me?.color || null,
     agentChoice: choice && (AGENT_LABELS[choice] || choice === "auto") ? choice : "auto",
@@ -126,7 +144,20 @@ export async function startHelper(opts) {
   const detectAgents = agentDetector(root);
   const effectiveAgent = () => (me.agentChoice !== "auto" ? me.agentChoice : detectAgents()[0] || detected || "none");
   me.agent = effectiveAgent();
-  writePrefs({ ...prefs, me });
+  if (!asUser) writePrefs({ ...prefs, me });
+  // Joined as a browser tab's person: take their name and color from the
+  // room, and keep them in step if they change it.
+  function adoptBrowserSelf() {
+    if (!asUser) return;
+    const p = (state.peers || []).find((x) => x.user?.id === me.id);
+    if (!p) return;
+    const name = typeof p.user.name === "string" && p.user.name.trim() ? p.user.name.trim().slice(0, 32) : me.name;
+    const color = /^#[0-9a-f]{6}$/i.test(p.user.color || "") ? p.user.color : me.color;
+    if (name === me.name && color === me.color) return;
+    me.name = name;
+    me.color = color;
+    send({ t: "user", user: me });
+  }
   const server = createServer();
   const rooms = hosting
     ? attachRooms(server, {
@@ -134,22 +165,43 @@ export async function startHelper(opts) {
         store: fileStore(join(homedir(), ".friends.dev", "rooms")),
         // Your dev pages, teammates' dev pages (through the tunnel or on your
         // network) and helpers. Not other websites you have open.
-        allowOrigin: (origin) => roomOriginAllowed(origin, OWN),
+        // …and guests' pages, which come from the tunnel's own address when
+        // the host shares their app.
+        allowOrigin: (origin) => roomOriginAllowed(origin, OWN) || isTunnelOrigin(origin),
+        allowRequest: (req) => roomAllowed(req),
+        allowComment: (req, peer) => commentAllowed(req, peer),
+        isHost: (req) => ownRequest(req) && same(req.headers["x-friends-host"], hostSecret),
+        name: roomName,
       })
     : null;
   const port = await listen(server, wantPort);
   const lan = lanAddress();
 
   const inviteHost = remote ? remote.host : `${lan || "localhost"}:${port}`;
+  // Joined through a teammate's tunnel: their invite link opens their app
+  // (when they share it) in a browser. That's the page to look at, not this
+  // helper's status page.
+  // The link carries who you are (u, n, c), so the browser that opens it is
+  // you, and you and your agent are one person in the room.
+  // A cloud room's invite page opens the host's app preview (relay/src/preview.mjs).
+  const hostApp = () => (!isHost && key && remote && (opts.cloud || remote.protocol === "https:")
+    ? `${remote.protocol}//${remote.host}/r/${roomId}#k=${key}&u=${me.id}` + (asUser ? "" : `&n=${encodeURIComponent(me.name)}&c=${String(me.color || "").replace("#", "")}`)
+    : null);
   const inviteProto = remote ? remote.protocol : "http:";
   const lanInvite = `${inviteProto}//${inviteHost}/r/${roomId}`;
-  const roomWsForBrowser = remote
-    ? `${remote.protocol === "https:" ? "wss:" : "ws:"}//${remote.host}/r/${roomId}/ws`
-    : `ws://localhost:${port}/r/${roomId}/ws`;
-  const roomWsForHelper = remote ? roomWsForBrowser : `ws://127.0.0.1:${port}/r/${roomId}/ws`;
   // The room key rides in the #fragment: browsers never send it to a server,
   // so the relay (or anyone who only knows the room id) can't read synced code.
   const key = validKey(opts.key) ? opts.key : null;
+  // Access tokens, worked out from the key (and the room's password, if it
+  // has one), so the key itself never travels: "app" opens the host's shared
+  // app (a cookie), "room" joins the room socket (?a=…). A room with a
+  // password turns away anyone who can't produce them.
+  const tokenFor = (what, pw = "") => (key ? createHmac("sha256", Buffer.from(key, "base64url")).update(`friends.dev ${what}${pw ? "\n" + pw : ""}`).digest("base64url") : null);
+  const roomQuery = remote && key ? `?a=${tokenFor("room", opts.password || "")}` : "";
+  const roomWsForBrowser = remote
+    ? `${remote.protocol === "https:" ? "wss:" : "ws:"}//${remote.host}/r/${roomId}/ws${roomQuery}`
+    : `ws://localhost:${port}/r/${roomId}/ws`;
+  const roomWsForHelper = remote ? roomWsForBrowser : `ws://127.0.0.1:${port}/r/${roomId}/ws`;
   // A hosted local room can be reached from anywhere through a Cloudflare
   // tunnel; the invite switches to the tunnel's https address once it's up.
   let tunnelState = opts.tunnel && hosting ? { state: "starting", url: null } : null;
@@ -166,57 +218,245 @@ export async function startHelper(opts) {
   };
   let sync = null;
 
+  // ── sharing the host's app ────────────────────────────────────────────────
+  // The host's dev server, shown to anyone who opens the invite link (through
+  // the tunnel). --app pins it; otherwise it's the localhost page that last
+  // loaded the overlay from this helper. Gated by a cookie only the room key
+  // can produce: HMAC(key), worked out in the guest's browser from the
+  // link's #k= part, so the key itself never reaches the tunnel.
+  const parseApp = (v) => {
+    if (v == null || v === "" || v === true) return null;
+    const s = String(v).trim();
+    try {
+      const u = new URL(/^\d+$/.test(s) ? `http://localhost:${s}` : /^https?:\/\//.test(s) ? s : `http://${s}`);
+      return u.protocol === "http:" || u.protocol === "https:" ? new URL(u.origin) : null;
+    } catch { return null; }
+  };
+  const appPinned = parseApp(opts.app);
+  let appOrigin = appPinned;
+  const sharing = () => Boolean(tunnelState && opts.share !== false && key);
+
+  // Sharing settings (host): what people with the link can do, "edit"
+  // (comment, and get a copy of the code; their edits land in your files),
+  // "comment" (cursors, comments and chat; your code stays here) or "view"
+  // (they watch: no comments, no code), and an optional password. The
+  // password itself is never kept: only the tokens it makes.
+  const savedSharing = () => (readPrefs().sharing || {})[roomId] || {};
+  let access = "comment";
+  let passwordOn = false;
+  let tokens = { app: tokenFor("app"), room: tokenFor("room") };
+  const setPassword = (pw) => {
+    passwordOn = Boolean(pw);
+    tokens = { app: tokenFor("app", pw || ""), room: tokenFor("room", pw || "") };
+  };
+  // The host can also set it per person (the ⋮ on their row): user id → mode.
+  // Ids come from people's own browsers, like Remove and Block, so a lower
+  // mode for one person holds while they keep their identity.
+  const personAccess = new Map();
+  const accessFor = (id) => (id && personAccess.get(id)) || access;
+  function saveSharing() {
+    const all = readPrefs().sharing || {};
+    const people = personAccess.size ? { people: Object.fromEntries(personAccess) } : {};
+    writePrefs({ ...readPrefs(), sharing: { ...all, [roomId]: { access, ...people, ...(passwordOn ? { tokens } : {}) } } });
+  }
+  if (isHost) {
+    const saved = savedSharing();
+    const known = (a) => (a === "comment" || a === "view" ? a : null);
+    access = (opts.access === "edit" ? "edit" : known(opts.access)) || (!opts.access && (saved.access === "edit" ? "edit" : known(saved.access))) || "comment";
+    for (const [id, a] of Object.entries(saved.people || {})) {
+      if (typeof id === "string" && id.length <= 64 && (a === "edit" || known(a))) personAccess.set(id, a);
+    }
+    if (opts.password) setPassword(String(opts.password));
+    else if (saved.tokens?.app && saved.tokens?.room) { passwordOn = true; tokens = saved.tokens; }
+    if (opts.password || opts.access) saveSharing();
+  }
+  const sharingState = () => ({ access, password: passwordOn, people: Object.fromEntries(personAccess) });
+  const isTunnelOrigin = (origin) => {
+    if (!origin || !tunnelState?.url) return false;
+    try { return new URL(origin).origin === new URL(tunnelState.url).origin; } catch { return false; }
+  };
+  function noteAppPage(ref) {
+    if (appPinned || !ref) return;
+    let u;
+    try { u = new URL(ref); } catch { return; }
+    if (!isLocalHostname(u.hostname) || Number(u.port || 80) === port) return;
+    if (appOrigin?.origin === u.origin) return;
+    appOrigin = new URL(u.origin);
+    if (sharing()) log(`  Sharing your app (${u.host}) with everyone who opens the invite link`);
+  }
+  // The page the host is on, so a guest lands where the host is.
+  const hostPath = () => {
+    const p = state.peers.find((x) => x.user?.id === me.id && typeof x.page?.path === "string" && x.page.path.startsWith("/"));
+    return p ? p.page.path : "/";
+  };
+  const same = (got, want) => {
+    if (typeof got !== "string" || !want) return false;
+    const a = Buffer.from(got);
+    const b = Buffer.from(want);
+    return a.length === b.length && timingSafeEqual(a, b);
+  };
+  const hasAccess = (req) => {
+    const m = String(req.headers.cookie || "").match(new RegExp(`(?:^|;\\s*)${ACCESS_COOKIE}=([A-Za-z0-9_-]+)`));
+    return Boolean(m) && same(m[1], tokens.app);
+  };
+  // The room socket, when the room has a password: this machine's own pages,
+  // a guest holding the app cookie, or a teammate's helper or page with the
+  // room token.
+  // This machine, not through the tunnel or a proxy: the host's own side.
+  const ownRequest = (req) => {
+    const proxied = Boolean(req.headers["cf-connecting-ip"] || req.headers["cf-ray"] || req.headers["x-forwarded-for"] || req.headers["forwarded"]);
+    return isLoopback(req.socket.remoteAddress) && !proxied;
+  };
+  // View only: people with the link can't comment; the host's side can.
+  const commentAllowed = (req, peer) => ownRequest(req) || accessFor(peer?.user?.id) !== "view";
+  const roomAllowed = (req) => {
+    if (!passwordOn) return true;
+    if (ownRequest(req)) return true;
+    let a = null;
+    try { a = new URL(req.url, "http://x").searchParams.get("a"); } catch {}
+    return hasAccess(req) || same(a, tokens.room);
+  };
+
   // ── room connection (keeps presence for /who, sends agent events) ──────────
   let ws = null;
   let state = { peers: [], agents: new Map(), threads: new Map(), connected: false };
+  // Pages people opened or commented on, so a Next.js preview saves them even
+  // when no link leads there (a /blog/[slug] page, say).
+  const pagesSeen = new Set();
+  function notePage(page) {
+    const path = typeof page === "string" ? page : page?.path;
+    if (typeof path !== "string" || !path.startsWith("/") || path.length > 400) return;
+    pagesSeen.delete(path);
+    pagesSeen.add(path);
+    if (pagesSeen.size > 300) pagesSeen.delete(pagesSeen.values().next().value);
+  }
   let backoff = 500;
+  // 4001: the host removed you (a page load rejoins) · 4003: blocked ·
+  // 4429: the cloud room is full (a page load or the dock's Retry tries again).
+  let removedBy = 0;
+  const noticeAt = new Map();
   const outbox = [];
   const send = (m) => {
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(m));
     else { outbox.push(m); if (outbox.length > 20) outbox.shift(); }
   };
+  let passwordBlocked = false;
+  // Proof that this is the host's own helper, so the room can tell joiners
+  // whether the host is online. A local room: a secret only this process
+  // knows. A cloud room: the owner's key, which the relay checks against the
+  // key that opened the room (it already gets it every renewal).
+  const hostHeaders = () => !isHost ? {}
+    : opts.cloudRoom ? (/^fd_[0-9a-f]{40}$/.test(opts.license || "") ? { authorization: "Bearer " + opts.license } : {})
+    : { "x-friends-host": hostSecret };
+  // Joiners: is the host's helper in the room? Cloud rooms stay open while
+  // the host is away; the code and edits wait for them.
+  let hostConns = new Set();
+  let hostOnline = true;
+  let toldHost = null; // what we last told the joiner: null (nothing yet), "offline", "online"
+  const tellHost = (online) => {
+    if (isHost) return;
+    if (!online && toldHost !== "offline") {
+      log("  The host is offline, so editing isn't available until they're back. You can comment and chat now.");
+      toldHost = "offline";
+    } else if (online && toldHost === "offline") {
+      log("  The host is back online. Editing works again.");
+      toldHost = "online";
+    }
+  };
   function connect() {
-    ws = new WebSocket(roomWsForHelper);
+    ws = new WebSocket(roomWsForHelper, { headers: hostHeaders() });
+    // A room with a password turns away a wrong or missing one: say so once,
+    // and stop knocking.
+    ws.on("unexpected-response", (req, res) => {
+      if (res.statusCode === 401) {
+        passwordBlocked = true;
+        log(opts.password
+          ? "  Wrong password for this room. Check it with the host and run the command again."
+          : "  This room has a password. Run the same command with --password <password>");
+      }
+      res.resume();
+      req.destroy();
+    });
     ws.on("open", () => {
       backoff = 500;
       state.connected = true;
       ws.send(JSON.stringify({ t: "hello", role: "helper", user: me }));
       while (outbox.length) ws.send(JSON.stringify(outbox.shift()));
-      // Offer teammates what you changed since your last commit.
-      sync?.offerChanges();
+      // Offer teammates what you changed since your last commit. (Joined as a
+      // browser tab's person: once you have their name, after the welcome.)
+      if (!asUser) sync?.offerChanges();
     });
     ws.on("message", (raw) => {
       let m;
       try { m = JSON.parse(raw); } catch { return; }
       if (m.t === "welcome") {
+        if (typeof m.name === "string" && m.name) roomName = cleanRoomName(m.name);
         state.peers = m.peers;
+        for (const p of m.peers || []) notePage(p.page);
         state.agents = new Map(m.agents.map((a) => [a.id, a]));
         state.threads = new Map();
+        hostConns = new Set((m.helpers || []).filter((h) => h.host).map((h) => h.conn));
+        // An older room says nothing: take the host as online.
+        hostOnline = m.hostOnline !== false || hostConns.size > 0;
+        tellHost(hostOnline);
+        adoptBrowserSelf();
+        if (asUser) sync?.offerChanges();
       } else if (m.t === "threads") {
-        for (const t of m.threads || []) state.threads.set(t.id, t);
+        for (const t of m.threads || []) { state.threads.set(t.id, t); notePage(t.page); }
       } else if (m.t === "thread") {
         if (m.deleted) state.threads.delete(m.id);
         else if (m.thread) state.threads.set(m.thread.id, m.thread);
-      } else if (m.t === "join") state.peers.push(m.peer);
-      else if (m.t === "leave") state.peers = state.peers.filter((p) => p.conn !== m.conn);
+      } else if (m.t === "room") {
+        if (typeof m.name === "string") roomName = cleanRoomName(m.name);
+      } else if (m.t === "join") { state.peers.push(m.peer); notePage(m.peer?.page); adoptBrowserSelf(); }
+      else if (m.t === "leave") {
+        state.peers = state.peers.filter((p) => p.conn !== m.conn);
+        if (m.host && hostConns.delete(m.conn) && !hostConns.size && opts.cloud) { hostOnline = false; tellHost(false); }
+      }
       else if (m.t === "user") {
         const p = state.peers.find((x) => x.conn === m.conn);
         if (p) p.user = m.user;
+        adoptBrowserSelf();
       } else if (m.t === "page") {
         const p = state.peers.find((x) => x.conn === m.conn);
         if (p) p.page = m.page;
+        notePage(m.page);
       } else if (m.t === "agent") {
         if (m.state === "gone") state.agents.delete(m.id);
         else state.agents.set(m.id, m);
       } else if (m.t === "sync") {
         sync?.onRemote(m);
       } else if (m.t === "helper") {
-        // A teammate's helper (re)joined: offer it your changes.
+        if (m.host) { hostConns.add(m.conn); hostOnline = true; tellHost(true); }
+        // A teammate's helper (re)joined: offer it your changes, and if you're
+        // still waiting for the code, it may be the host: ask again now.
         sync?.offerChanges();
+        sync?.askCopyNow();
+      } else if (m.t === "notice") {
+        // A cloud room's plan limit stopped something (too many open threads,
+        // live sync over its rate). Room full is said by the close below.
+        const code = String(m.code || "");
+        const text = typeof m.text === "string" ? m.text.trim().slice(0, 240) : "";
+        if (code !== "room_full" && text && Date.now() - (noticeAt.get(code) || 0) > 30_000) {
+          noticeAt.set(code, Date.now());
+          log("  " + text);
+        }
       }
     });
-    ws.on("close", () => {
+    ws.on("close", (code) => {
       state.connected = false;
+      if (passwordBlocked) return;
+      if (code === 4001 || code === 4003) {
+        removedBy = code;
+        log(code === 4003 ? "  The host blocked you from this room" : "  The host removed you from this room (reload the page to rejoin)");
+        return;
+      }
+      if (code === 4429) {
+        if (removedBy !== 4429) log("  This room is full. Reload the page, or press Retry in the dock, to try again");
+        removedBy = code;
+        return;
+      }
+      // Anything else, 4008 (too many messages) included: come back.
       setTimeout(connect, backoff);
       backoff = Math.min(backoff * 2, 8000);
     });
@@ -256,17 +496,20 @@ export async function startHelper(opts) {
     send(msg);
     // Settle to "done" once the agent goes quiet.
     clearTimeout(doneTimers.get(id));
-    if (msg.state === "editing") {
+    // Thinking (from multiplayer_point) waits longer: reading code first.
+    if (msg.state === "editing" || msg.state === "thinking") {
       doneTimers.set(id, setTimeout(() => {
         const cur = lastByAgent.get(id);
-        if (cur && cur.state === "editing") emitAgent({ state: "done" }, key);
-      }, 5000));
+        if (cur && cur.state === msg.state) emitAgent({ state: "done" }, key);
+      }, msg.state === "editing" ? 5000 : 180_000));
     }
     return msg;
   }
 
+  let preview = null; // a cloud room host's preview for teammates (below)
   const watcher = startWatcher(root, (edit) => {
     sync?.onLocalEdit(edit);
+    preview?.schedule();
     // git checkout / pull, formatters: not an agent at work.
     if (edit.bulk || edit.deleted) return;
     // Coalesce bursts (an agent writing several files) to ~3 events/second.
@@ -276,8 +519,14 @@ export async function startHelper(opts) {
       pendingTimer = null;
       const e = pending;
       pending = null;
+      // The agent said what it's on (multiplayer_point): its edits stay on
+      // that element instead of jumping to whatever the diff mentions.
+      const key = currentAgentKey();
+      const said = key && lastByAgent.get(`${me.id}:${key}`);
+      const keep = said && said.pointedAt && Date.now() - said.pointedAt < 10 * 60_000;
       const msg = emitAgent({
-        state: "editing", message: "", selector: "", target: "",
+        state: "editing", message: "",
+        selector: keep ? said.selector : "", target: keep ? said.target : "",
         file: e.file, component: e.component, line: e.line,
         text: e.text, classes: e.classes, ids: e.ids, selectors: e.selectors,
       });
@@ -297,8 +546,89 @@ export async function startHelper(opts) {
         const k = currentAgentKey();
         return { ...me, agentLabel: k ? AGENT_LABELS[k] : "" };
       },
+      // The host answers "can I have the code?"; comment-only rooms say no
+      // and keep teammates' edits out of your files.
+      copyPolicy: (id) => (isHost ? (accessFor(id) === "edit" ? "send" : accessFor(id)) : null),
+      acceptEdits: (id) => !isHost || accessFor(id) === "edit",
+      // Who your changes go to: only people who may edit. A cloud room's
+      // relay doesn't route by person, so there it's everyone or nobody.
+      route: () => {
+        if (!isHost) return null;
+        const lowered = [...personAccess].filter(([, a]) => a !== "edit").map(([id]) => id);
+        const raised = [...personAccess].filter(([, a]) => a === "edit").map(([id]) => id);
+        if (access === "edit") return !lowered.length ? null : opts.cloud ? false : { except: lowered };
+        return raised.length && !opts.cloud ? { only: raised } : false;
+      },
+      // The host's project is a git repo: join from your own clone if you
+      // have one (the CLI restarts there), else clone it with your git access
+      // and get only what differs. null: fall back to a full copy.
+      onRepo: opts.onMove ? async (info) => {
+        const id = remoteId(cleanRemote(info.remote));
+        if (!id) return null;
+        log(`  ${info.from}'s project is on git: ${id}${info.branch ? ` (${info.branch})` : ""}.`);
+        const found = findClone(info, root);
+        if (found) {
+          log(`  You already have it in ${found.replace(homedir(), "~")}. Joining from there instead.`);
+          opts.onMove(found, {});
+          return { moved: true };
+        }
+        log(`  Cloning it with your git access…`);
+        const got = await cloneInto(root, info, log);
+        if (!got) {
+          log(`  ${info.from} sends a copy of the code instead.`);
+          return null;
+        }
+        log(`  Cloned at ${got.sha.slice(0, 7)} (shallow; git fetch --unshallow brings the history). Getting ${info.from}'s changes on top…`);
+        // The host's project is a subfolder of the repo: join from there.
+        if (info.prefix) {
+          opts.onMove(join(root, ...info.prefix.split("/")), { FRIENDS_COPY_SINCE: got.sha });
+          return { moved: true };
+        }
+        return { since: got.sha };
+      } : null,
+      onCopied: ({ files, from, skipped, since }) => {
+        if (since) log(`  Got ${from}'s changes on top of the clone: ${files} ${files === 1 ? "file" : "files"}${skipped ? ` (${skipped} too large to copy)` : ""}.`);
+        else log(`  Got a copy of the code from ${from}: ${files} ${files === 1 ? "file" : "files"}${skipped ? ` (${skipped} too large to copy)` : ""}.`);
+        log(`  Your agent can edit it here; every change shows up in ${from}'s app, live.`);
+        if (remote?.protocol === "https:") log(`  See the app: ${remote.protocol}//${remote.host}/r/${roomId}#k=${key}`);
+      },
     });
     if (opts.sync) sync.setEnabled(true);
+    // Joining from an empty folder: get the code from the host first. After a
+    // fresh clone of a subfolder project (the CLI restarted here), only what
+    // differs from that commit.
+    if (!isHost && opts.copySince) sync.askCopy({ since: opts.copySince });
+    else if (!isHost && emptyFolder(root)) sync.askCopy();
+  }
+
+  // A cloud room's host keeps a preview of the app in the room, so teammates
+  // who open the invite link while the host is away still see it (encrypted
+  // with the room key; see server/preview.mjs). --no-preview turns it off.
+  if (isHost && opts.cloudRoom && key && remote && opts.preview !== false && /^fd_[0-9a-f]{40}$/.test(opts.license || "")) {
+    preview = startPreview({
+      root, roomId, roomKey: key, log,
+      paths: () => [...pagesSeen, ...[...state.threads.values()].map((t) => t.page?.path)],
+      upload: relayUploader({ relay: `${remote.protocol}//${remote.host}`, roomId, license: opts.license }),
+    });
+  }
+
+  // The overlay's Feedback form, passed on to the Friends.dev API (the same
+  // endpoint as the site's ⋮ menu). From your own tabs (/feedback) and from
+  // guests on the shared app (/__friends/feedback); nothing is kept here.
+  async function forwardFeedback(b) {
+    const message = String(b?.message || "").trim().slice(0, 2000);
+    if (!message) return { status: 400, body: { error: "empty_message" } };
+    const api = (process.env.FRIENDS_API || "https://api.friends.dev").replace(/\/$/, "");
+    try {
+      const r = await fetch(api + "/feedback", {
+        method: "POST",
+        headers: { "content-type": "application/json", "user-agent": `friends.dev/${VERSION}` },
+        body: JSON.stringify({ message, email: typeof b.email === "string" ? b.email.slice(0, 200) : undefined, page: String(b.page || "").slice(0, 300) }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) return { status: 502, body: { error: "send_failed" } };
+    } catch { return { status: 502, body: { error: "send_failed" } }; }
+    return { status: 200, body: { ok: true } };
   }
 
   // ── HTTP ───────────────────────────────────────────────────────────────────
@@ -308,31 +638,86 @@ export async function startHelper(opts) {
   // and /design serves the same files plus a page that shows them.
   const DESIGN_DIR = join(PKG_ROOT, "client/design");
   const DESIGN_TYPES = { ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".html": "text/html; charset=utf-8" };
-  const designCss = () => readFileSync(join(DESIGN_DIR, "refine.css"), "utf8")
-    .replace(/url\("fonts\//g, `url("http://localhost:${port}/design/fonts/`);
+  const designCss = (base = `http://localhost:${port}/design`) => readFileSync(join(DESIGN_DIR, "refine.css"), "utf8")
+    .replace(/url\("fonts\//g, `url("${base}/fonts/`);
   const motionJs = () => readFileSync(join(PKG_ROOT, "client/motion/smoky-dissolve.js"), "utf8");
+  // The join wave in the dock (distortion-waves from libraries.dev, MIT).
+  const waveJs = () => readFileSync(join(PKG_ROOT, "client/vendor/distortion-waves.js"), "utf8");
   const landing = () => readFileSync(join(PKG_ROOT, "client/landing.html"), "utf8");
 
   // Served inside /mp.js, which any page can load with a <script> tag, so it
   // must hold nothing secret: the invite command (with the room key) is only
   // available from /invite, which checks the caller's origin.
   function config() {
+    // Removed (not blocked): the page loading again is you rejoining.
+    if (removedBy === 4001 || removedBy === 4429) { removedBy = 0; connect(); }
     return {
       version: VERSION,
       room: roomId,
+      roomName,
+      host: isHost,
       roomWs: roomWsForBrowser,
       helper: `http://localhost:${port}`,
       invite: lanInvite,
       joinCmd: `npx friends.dev join ${lanInvite}`,
+      hostApp: hostApp(),
       reach: reach(),
       syncAvailable: Boolean(key),
+      // The app guests see through the invite link (host only), or null.
+      sharedApp: isHost && sharing() ? { origin: appOrigin?.origin || null, pinned: Boolean(appPinned) } : null,
+      sharing: isHost ? sharingState() : null,
       hosting: Boolean(hosting),
       cloud: Boolean(opts.cloud),
-      upgrade: "https://transitions.dev/pro.html",
+      // A demo room (--bots): the overlay shows its developer controls.
+      bots: Boolean(bots),
+      // How long the host's cloud room stays open after they stop (days), and
+      // the choices the settings offer. Null for local rooms and guests.
+      lifetimeDays: isHost && opts.cloudRoom ? opts.cloudRoom.lifetimeDays || 7 : null,
+      lifetimeChoices: [1, 7, 30],
+      upgrade: "https://friends.dev/pricing.html",
       me: { ...me, agent: effectiveAgent(), hostAgent: detected },
       agents: AGENT_LABELS,
       running: detectAgents(),
     };
+  }
+
+  // The overlay for guests on the shared app: no helper of their own, so no
+  // agent, sync or host controls. Their name and color live in their browser.
+  function guestConfig(base) {
+    const invite = `${base}/r/${roomId}`;
+    return {
+      version: VERSION,
+      room: roomId,
+      roomName,
+      host: false,
+      guest: true,
+      // Comment-only and view-only rooms don't offer "Edit with your agent";
+      // view-only ones don't let guests comment either.
+      canEdit: access === "edit",
+      canComment: access !== "view",
+      passwordRequired: passwordOn,
+      roomWs: `${base.replace(/^http/, "ws")}/r/${roomId}/ws`,
+      helper: null,
+      feedback: "/__friends/feedback",
+      invite,
+      joinCmd: `npx friends.dev join ${invite}`,
+      reach: "anywhere",
+      syncAvailable: false,
+      hosting: false,
+      cloud: false,
+      bots: false,
+      lifetimeDays: null,
+      lifetimeChoices: [1, 7, 30],
+      upgrade: "https://friends.dev/pricing.html",
+      me: { id: null, name: "", color: null, agentChoice: "none", agent: "none", hostAgent: null },
+      agents: AGENT_LABELS,
+      running: [],
+    };
+  }
+  function serveOverlay(res, cfg, fontBase) {
+    res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+    const design = { css: designCss(fontBase), font: `${fontBase}/fonts/InterVariable-latin.woff2` };
+    res.end(`window.__MP_CONFIG = ${JSON.stringify(cfg)};\nwindow.__MP_DESIGN = ${JSON.stringify(design)};\n${motionJs()}\n${waveJs()}\n${clientJs()}`);
   }
 
   function who() {
@@ -351,15 +736,18 @@ export async function startHelper(opts) {
     }));
     const s = sync?.status();
     return {
-      room: roomId, invite: invite(), reach: reach(), you: me.name, people: [...people.values()], agents,
+      room: roomId, roomName, host: isHost, ...(isHost ? { invite: invite() } : {}), reach: reach(), you: me.name, people: [...people.values()], agents,
       liveSync: s ? { on: s.enabled, conflicts: s.conflicts.map((c) => c.file) } : { on: false, available: false },
     };
   }
 
   // Design files are public and static (CSS, the font, the reference page).
+  // Also under /__friends/design, which never clashes with a shared app's
+  // own routes.
   function serveDesign(req, url, res) {
-    if (req.method !== "GET" || !/^\/design(\/[a-z0-9._-]+)*\/?$/i.test(url.pathname) || url.pathname.includes("..")) return false;
-    const rel = url.pathname.replace(/^\/design\/?/, "") || "index.html";
+    const path = url.pathname.replace(/^\/__friends(?=\/design(\/|$))/, "");
+    if (req.method !== "GET" || !/^\/design(\/[a-z0-9._-]+)*\/?$/i.test(path) || path.includes("..")) return false;
+    const rel = path.replace(/^\/design\/?/, "") || "index.html";
     const ext = rel.slice(rel.lastIndexOf("."));
     let body;
     try { body = readFileSync(join(DESIGN_DIR, rel)); } catch {
@@ -377,7 +765,7 @@ export async function startHelper(opts) {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
     const pageConfig = local
       ? { ...config(), joinCmd: joinCmd(), viewingRoom }
-      : { room: roomId, viewingRoom, cloud: Boolean(opts.cloud), reach: reach(), hosting: false, version: VERSION };
+      : { room: roomId, roomName, viewingRoom, cloud: Boolean(opts.cloud), reach: reach(), hosting: false, host: false, version: VERSION, appShared: sharing(), password: passwordOn };
     res.end(landing().replace("/*__CONFIG__*/null", JSON.stringify(pageConfig).replace(/</g, "\\u003c")));
   }
   const ownRoomPage = (url) => {
@@ -414,9 +802,9 @@ export async function startHelper(opts) {
     if (origin && !allowedOrigin(origin) && url.pathname !== "/mp.js") return json(403, { error: "origin not allowed" });
 
     if (req.method === "GET" && (url.pathname === "/mp.js" || url.pathname === "/inject.js")) {
-      res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
-      const design = { css: designCss(), font: `http://localhost:${port}/design/fonts/InterVariable-latin.woff2` };
-      res.end(`window.__MP_CONFIG = ${JSON.stringify(config())};\nwindow.__MP_DESIGN = ${JSON.stringify(design)};\n${motionJs()}\n${clientJs()}`);
+      // The page loading it is the host's app: that's the one guests see.
+      if (local && isHost) noteAppPage(req.headers.referer || req.headers.origin);
+      serveOverlay(res, config(), `http://localhost:${port}/design`);
       return;
     }
     if (req.method === "GET" && url.pathname === "/config") return json(200, config());
@@ -424,7 +812,9 @@ export async function startHelper(opts) {
     if (req.method === "GET" && url.pathname === "/who") return json(200, who());
     if (req.method === "GET" && url.pathname === "/agents") return json(200, { running: detectAgents() });
     // The full invite (with the room key). Origin-checked JSON, never in /mp.js.
+    // Only the host hands out invites.
     if (req.method === "GET" && url.pathname === "/invite") {
+      if (!isHost) return json(403, { error: "host_only", detail: "Only the host can invite people to this room." });
       return json(200, { invite: inviteWithKey(), joinCmd: joinCmd(), syncAvailable: Boolean(key), reach: reach(), tunnelNote: tunnelState?.reason || null });
     }
 
@@ -451,21 +841,151 @@ export async function startHelper(opts) {
       return json(200, sync.status());
     }
 
+    // Sharing settings (host only): what people with the link can do, and
+    // the room's password. A new password signs everyone out of the shared
+    // app; they open the link again and type it.
+    if (req.method === "POST" && url.pathname === "/sharing") {
+      if (!isHost) return json(403, { error: "host_only", detail: "Only the host can change sharing." });
+      const b = await readBody(req);
+      const said = {
+        edit: "comment and edit (they get a copy of the code)",
+        comment: "comment only (your project isn't copied)",
+        view: "only view (no comments; your project isn't copied)",
+      };
+      // One person: their own mode, or back to the link's (access null).
+      if (typeof b.person === "string" && b.person && b.person.length <= 64) {
+        const who = String(b.name ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40) || "They";
+        if (b.access === "edit" || b.access === "comment" || b.access === "view") {
+          if (personAccess.get(b.person) !== b.access) log(`  ${who} can now ${said[b.access]}`);
+          personAccess.set(b.person, b.access);
+          if (personAccess.size > 200) personAccess.delete(personAccess.keys().next().value);
+        } else if (personAccess.delete(b.person)) log(`  ${who} is back to what the link allows`);
+        saveSharing();
+        return json(200, sharingState());
+      }
+      if (b.access === "edit" || b.access === "comment" || b.access === "view") {
+        if (b.access !== access) log(`  People with the link can now ${said[b.access]}`);
+        access = b.access;
+      }
+      if ("password" in b) {
+        const pw = typeof b.password === "string" ? b.password.trim() : "";
+        if (pw && pw.length < 4) return json(400, { error: "short_password", detail: "Use at least 4 characters." });
+        if (pw.length > 128) return json(400, { error: "long_password", detail: "Use at most 128 characters." });
+        setPassword(pw);
+        log(pw ? "  Password set: people need it to open the link or join" : "  Password removed");
+      }
+      saveSharing();
+      return json(200, sharingState());
+    }
+
+    // Rename the room (host only). Everyone in it sees the new name at once.
+    if (req.method === "POST" && url.pathname === "/room") {
+      if (!isHost) return json(403, { error: "host_only", detail: "Only the host can rename this room." });
+      const b = await readBody(req);
+      const next = cleanRoomName(b.name) || cleanRoomName(opts.defaultRoomName || "") || roomId;
+      if (opts.cloudRoom) {
+        try { await opts.cloudRoom.rename(next); } catch (err) {
+          return json(502, { error: err.code || "relay_failed", detail: err.message || "Couldn't reach the relay." });
+        }
+      } else rooms?.setName(next);
+      roomName = next;
+      writePrefs({ ...readPrefs(), roomNames: { ...(readPrefs().roomNames || {}), [roomId]: next } });
+      log(`  Room renamed to "${next}"`);
+      return json(200, { name: next });
+    }
+
+    // How long the cloud room stays open after the host stops (settings, host
+    // only). Local rooms close with the helper, so there is nothing to set.
+    if (req.method === "POST" && url.pathname === "/room/lifetime") {
+      if (!isHost) return json(403, { error: "host_only", detail: "Only the host can change this." });
+      if (!opts.cloudRoom) return json(409, { error: "cloud_only", detail: "Only cloud rooms (Lite Cloud) stay open after you stop." });
+      const b = await readBody(req);
+      const days = Number(b.days);
+      if (![1, 7, 30].includes(days)) return json(400, { error: "invalid_days", detail: "Pick 1, 7 or 30 days." });
+      if (typeof opts.cloudRoom.setLifetime !== "function") return json(501, { error: "not_supported", detail: "Update friends.dev to change this." });
+      try { await opts.cloudRoom.setLifetime(days); } catch (err) {
+        return json(502, { error: err.code || "relay_failed", detail: err.message || "Couldn't reach the relay." });
+      }
+      opts.cloudRoom.lifetimeDays = days;
+      log(`  Cloud room now stays open ${days} ${days === 1 ? "day" : "days"} after you stop`);
+      return json(200, { days });
+    }
+
+    // Host only: email the invite. The Friends.dev API sends it (the same look
+    // as every Friends.dev email), with this machine's account key; replies go
+    // to the host's account email. No key or no API: the dock falls back to
+    // the mail app.
+    if (req.method === "POST" && url.pathname === "/invite/email") {
+      if (!isHost) return json(403, { error: "host_only", detail: "Only the host can invite people to this room." });
+      const license = [process.env.FRIENDS_KEY, readPrefs().license].map((k) => String(k || "").trim()).find((k) => /^fd_[0-9a-f]{40}$/.test(k));
+      if (!license) return json(401, { error: "no_account", detail: "Sign in to send invites: npx friends.dev login" });
+      const b = await readBody(req);
+      const to = Array.isArray(b.to) ? b.to.slice(0, 20).map(String) : [];
+      const api = (process.env.FRIENDS_API || "https://api.friends.dev").replace(/\/$/, "");
+      try {
+        const r = await fetch(api + "/invite", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: "Bearer " + license, "user-agent": `friends.dev/${VERSION}` },
+          body: JSON.stringify({ to, name: me.name, room: roomName, command: joinCmd(), reach: reach() }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        const out = await r.json().catch(() => ({}));
+        if (r.ok) log(`  Invite emailed to ${(out.sent || []).length + (out.skipped || []).length} ${to.length === 1 ? "person" : "people"}`);
+        return json(r.status, out);
+      } catch {
+        return json(502, { error: "send_failed", detail: "Couldn't reach Friends.dev." });
+      }
+    }
+
+    // The dock's Retry after "This room is full": try the room again.
+    if (req.method === "POST" && url.pathname === "/room/rejoin") {
+      if (removedBy !== 4429) return json(200, { rejoining: false });
+      removedBy = 0;
+      backoff = 500;
+      connect();
+      return json(200, { rejoining: true });
+    }
+
+    // Host only: remove someone from the room, or block them until you stop.
+    // Local rooms only for now: a cloud room's relay doesn't take this yet.
+    if (req.method === "POST" && url.pathname === "/room/remove") {
+      if (!isHost) return json(403, { error: "host_only", detail: "Only the host can remove people." });
+      if (!rooms) return json(501, { error: "cloud_room", detail: "Removing people from cloud rooms isn't ready yet." });
+      const b = await readBody(req);
+      const id = typeof b.id === "string" ? b.id.slice(0, 40) : "";
+      if (!id) return json(400, { error: "no_id", detail: "Who should be removed?" });
+      if (id === me.id) return json(400, { error: "self", detail: "You can't remove yourself." });
+      const block = b.block === true;
+      const closed = rooms.remove(id, { block });
+      log(`  ${block ? "Blocked" : "Removed"} ${id} (${closed} ${closed === 1 ? "connection" : "connections"})`);
+      return json(200, { closed, blocked: block });
+    }
+
+    // Feedback from the overlay's settings, passed on to the Friends.dev API
+    // (the same endpoint as the site's ⋮ menu). Sent from here, so the page's
+    // origin doesn't matter; nothing is kept on this machine.
+    if (req.method === "POST" && url.pathname === "/feedback") {
+      const r = await forwardFeedback(await readBody(req));
+      return json(r.status, r.body);
+    }
+
     if (req.method === "POST" && url.pathname === "/me") {
       const b = await readBody(req);
       if (typeof b.name === "string" && b.name.trim()) me.name = b.name.trim().slice(0, 32);
       if (typeof b.color === "string" && /^#[0-9a-f]{6}$/i.test(b.color)) me.color = b.color;
       if (typeof b.agentChoice === "string" && (AGENT_LABELS[b.agentChoice] || b.agentChoice === "auto")) me.agentChoice = b.agentChoice;
       me.agent = effectiveAgent();
-      writePrefs({ ...readPrefs(), me });
+      if (!asUser) writePrefs({ ...readPrefs(), me });
       send({ t: "user", user: me });
       return json(200, { me });
     }
     if (req.method === "POST" && url.pathname === "/agent/point") {
       const b = await readBody(req);
       if (!b.selector && !b.text) return json(400, { error: "pass a CSS selector or visible text" });
+      // Working on it (the box and the thinking orb) unless it only points.
       const msg = emitAgent({
-        state: "pointing",
+        state: b.looking ? "pointing" : "thinking",
+        pointedAt: Date.now(),
         selector: String(b.selector || "").slice(0, 300),
         target: String(b.text || "").slice(0, 120),
         message: String(b.message || "").slice(0, 140),
@@ -478,7 +998,8 @@ export async function startHelper(opts) {
     if (req.method === "POST" && url.pathname === "/agent/status") {
       const b = await readBody(req);
       const st = ["editing", "thinking", "done", "pointing"].includes(b.state) ? b.state : "thinking";
-      const msg = emitAgent({ state: st, message: String(b.message || "").slice(0, 140) }, b.agent);
+      // Done: the element it pointed at no longer holds its next edits.
+      const msg = emitAgent({ state: st, message: String(b.message || "").slice(0, 140), ...(st === "done" ? { pointedAt: 0 } : {}) }, b.agent);
       if (!msg) return json(409, { error: "no agent set — pick one in the browser" });
       return json(200, { ok: true });
     }
@@ -522,24 +1043,61 @@ export async function startHelper(opts) {
 
   // ── tunnel: a second, public-only server for cloudflared ──────────────────
   // It listens on 127.0.0.1 only, and serves the room socket, this room's
-  // invite page, the design files and /health. Everything else is a 404, so
-  // nothing local-only can be reached through the tunnel, whatever headers
-  // the visitor sends.
+  // invite page, the design files and /health, plus, when the host shares
+  // their app, the app itself to guests holding the access cookie (see
+  // app-proxy.mjs). Nothing local-only (config, who's here, agents, sync) can
+  // be reached through the tunnel, whatever headers the visitor sends.
   let publicServer = null;
   let tunnel = null;
   let tunnelSettled;
   const tunnelReady = new Promise((r) => { tunnelSettled = r; });
   if (tunnelState) {
-    publicServer = createServer((req, res) => {
+    const appProxy = createAppProxy({ target: () => appOrigin, helperPort: port });
+    const own = (res, code, type, body, extra = {}) => {
+      res.writeHead(code, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff", ...extra });
+      res.end(body);
+    };
+    publicServer = createServer(async (req, res) => {
       const url = new URL(req.url, "http://localhost");
-      res.setHeader("x-content-type-options", "nosniff");
-      if (req.method !== "GET") { res.writeHead(405).end(); return; }
-      if (url.pathname === "/health") { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true })); return; }
-      if (serveDesign(req, url, res)) return;
-      if (ownRoomPage(url)) { serveRoomPage(res, roomId, false); return; }
-      res.writeHead(404, { "content-type": "text/plain" }).end("not found");
+      const get = req.method === "GET" || req.method === "HEAD";
+      if (url.pathname === "/health" && get) return own(res, 200, "application/json", JSON.stringify({ ok: true }));
+      if (url.pathname.startsWith("/__friends/")) {
+        if (serveDesign(req, url, res)) return;
+        // The guest overlay, for pages of the shared app.
+        if (url.pathname === "/__friends/mp.js" && get) {
+          if (!sharing() || !hasAccess(req) || !tunnelState?.url) return own(res, 403, "text/javascript", "/* Friends.dev: open the invite link first */");
+          return serveOverlay(res, guestConfig(tunnelState.url), `${tunnelState.url}/__friends/design`);
+        }
+        // The invite page trades the token worked out from #k= for a cookie.
+        if (url.pathname === "/__friends/access" && req.method === "POST") {
+          const b = await readBody(req, 1024);
+          if (!sharing() || !same(b.token, tokens.app)) return own(res, 403, "application/json", JSON.stringify({ error: passwordOn ? "wrong_password" : "wrong_link" }));
+          return own(res, 200, "application/json", JSON.stringify({ ok: true, path: hostPath(), app: Boolean(appOrigin) }), {
+            "set-cookie": `${ACCESS_COOKIE}=${tokens.app}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400`,
+          });
+        }
+        // Feedback from a guest's overlay (people with the invite link only).
+        if (url.pathname === "/__friends/feedback" && req.method === "POST") {
+          if (!sharing() || !hasAccess(req)) return own(res, 403, "application/json", JSON.stringify({ error: "no_access" }));
+          const r = await forwardFeedback(await readBody(req, 8192));
+          return own(res, r.status, "application/json", JSON.stringify(r.body));
+        }
+        return own(res, 404, "text/plain", "not found");
+      }
+      if (get && ownRoomPage(url)) { serveRoomPage(res, roomId, false); return; }
+      if (sharing()) {
+        if (hasAccess(req)) { appProxy.web(req, res); return; }
+        return own(res, 403, "text/html; charset=utf-8", guestPage("Open the invite link", "This app is shared through Friends.dev. Open the whole invite link you were sent: the part after # is the key."));
+      }
+      if (get && serveDesign(req, url, res)) return;
+      own(res, 404, "text/plain", "not found");
     });
-    rooms.attach(publicServer);
+    rooms.attach(publicServer, (req, socket, head) => {
+      // The shared app's own sockets (hot reload), for guests with access.
+      if (sharing() && hasAccess(req)) { appProxy.upgrade(req, socket, head); return; }
+      socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+      socket.destroy();
+    });
     publicServer.listen(0, "127.0.0.1", () => {
       let lastUrl = null;
       tunnel = startTunnel({
@@ -559,6 +1117,7 @@ export async function startHelper(opts) {
   const stopBots = bots ? startBots(roomWsForHelper) : null;
 
   async function stop() {
+    preview?.stop();
     for (const [id, m] of lastByAgent) send({ ...m, id, state: "gone" });
     await new Promise((r) => setTimeout(r, 120));
     stopBots?.();
@@ -572,6 +1131,8 @@ export async function startHelper(opts) {
 
   return {
     port, me, lan, stop, watcher, config, reach, tunnelReady,
+    get hostApp() { return hostApp(); },
+    get roomName() { return roomName; },
     get invite() { return invite(); },
     get joinCmd() { return joinCmd(); },
     sync: () => sync,

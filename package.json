@@ -1,6 +1,6 @@
 {
   "name": "friends.dev",
-  "version": "0.1.0",
+  "version": "0.2.5",
   "description": "Live multiplayer for your localhost app — colorful cursors for people and their coding agents (Claude Code, Codex, Cursor).",
   "type": "module",
   "bin": {
@@ -23,5 +23,13 @@
   "dependencies": {
     "ws": "^8.18.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "homepage": "https://friends.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Jakubantalik/friends.dev.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Jakubantalik/friends.dev/issues"
+  }
 }

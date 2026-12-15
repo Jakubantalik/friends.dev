@@ -5,7 +5,12 @@
 // Messages are small JSON objects keyed by `t`:
 //   in  : hello | cursor | chat | user | page | agent | comment | sync | bye
 //   out : welcome | threads | join | helper | leave | cursor | chat | user | page | agent
-//         | thread | activity | sync
+//         | thread | activity | sync | room
+//
+// The room's name (`welcome.name`, then `room` when it changes) is set only by
+// the host: through its own helper for a local room, or the relay's
+// license-checked /v1/rooms/:id/name for a cloud room. No peer message can
+// change it.
 
 export const ROOM_ID = /^[a-z0-9-]{4,40}$/;
 // Live-sync messages carry encrypted file contents; everything else is tiny.
@@ -29,6 +34,8 @@ export function newRoomId(bytes = 5) {
 }
 
 export const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f]/g, "").slice(0, n);
+// A room's display name: one line, 60 characters at most.
+export const cleanRoomName = (s) => clean(s, 120).replace(/\s+/g, " ").trim().slice(0, 60);
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 export function cleanUser(u = {}) {
@@ -52,6 +59,13 @@ export function cleanAnchor(a) {
     i: Number.isInteger(a.i) ? Math.max(0, Math.min(500, a.i)) : 0,
     rx: num(a.rx), ry: num(a.ry), fx: num(a.fx), fy: num(a.fy),
   };
+}
+
+// What someone picks to comment on: the element they point at with C
+// ("pick") or the one their open draft is on ("draft").
+export function cleanPick(c) {
+  if (!c || typeof c !== "object" || typeof c.s !== "string" || !c.s) return null;
+  return { m: c.m === "draft" ? "draft" : "pick", s: clean(c.s, 400) };
 }
 
 const STATES = ["editing", "pointing", "thinking", "done", "idle", "gone"];
@@ -206,7 +220,7 @@ export function parse(raw) {
 // One step of the room state machine, independent of transport.
 //   peer   : this connection's state ({ conn, role, user, page }) or null
 //   msg    : parsed incoming message
-//   room   : { snapshot(), broadcast(msg, exceptSelf?), broadcastHelpers(msg) (never to self),
+//   room   : { snapshot() (peers, helpers, agents, name), broadcast(msg, exceptSelf?), broadcastHelpers(msg) (never to self),
 //              reply(msg), setAgent(a), dropAgent(id), roomId,
 //              comments ({ threads: Map, activity: [] }, or null), commentsChanged(threadId | null) }
 // Returns the (possibly new) peer state.
@@ -220,12 +234,17 @@ export function handle(peer, msg, room) {
       user: cleanUser(msg.user),
       page: cleanPage(msg.page),
     };
+    // The host's own helper, as the room checked it when it connected (a
+    // local room: the helper's own secret; a cloud room: the owner's key).
+    // Never taken from the message, so nobody else can claim it. Joiners use
+    // it to tell whether the host is online.
+    if (p.role === "helper" && room.verifiedHost) p.host = true;
     const activity = room.comments ? room.comments.activity.slice(-80) : [];
     room.reply({ t: "welcome", you: p.conn, room: room.roomId, ...room.snapshot(p.conn), activity });
     if (room.comments) for (const m of threadMessages(room.comments)) room.reply(m);
     if (p.role === "browser") room.broadcast({ t: "join", peer: { conn: p.conn, user: p.user, page: p.page, cursor: null } }, true);
     else if (p.role === "helper") {
-      room.broadcast({ t: "helper", conn: p.conn, user: p.user }, true);
+      room.broadcast({ t: "helper", conn: p.conn, user: p.user, ...(p.host ? { host: true } : {}) }, true);
       // One helper per person, so this is "a person joined" (tabs come and go).
       if (room.comments) addActivity(room, { kind: "join", by: person(p.user) });
     }
@@ -234,7 +253,17 @@ export function handle(peer, msg, room) {
   if (!peer) return peer;
   switch (msg.t) {
     case "cursor":
-      room.broadcast({ t: "cursor", conn: peer.conn, a: cleanAnchor(msg.a), p: clean(msg.p, 300) }, true);
+      {
+        const pick = cleanPick(msg.c);
+        const a = cleanAnchor(msg.a);
+        const p = clean(msg.p, 300);
+        // Kept so someone who joins (or reloads) sees this cursor right away,
+        // not only after it next moves.
+        peer.cursor = a;
+        peer.cursorPath = p;
+        peer.pick = pick || null;
+        room.broadcast({ t: "cursor", conn: peer.conn, a, p, ...(pick ? { c: pick } : {}) }, true);
+      }
       break;
     case "page":
       peer.page = cleanPage(msg.page);
@@ -245,7 +274,9 @@ export function handle(peer, msg, room) {
       room.broadcast({ t: "user", conn: peer.conn, user: peer.user }, true);
       break;
     case "chat":
-      room.broadcast({ t: "chat", conn: peer.conn, text: clean(msg.text, 120) }, true);
+      // live: the text so far, sent as they type; without it, the sent
+      // message. Empty text clears the bubble (they cancelled).
+      room.broadcast({ t: "chat", conn: peer.conn, text: clean(msg.text, 120), ...(msg.live ? { live: true } : {}) }, true);
       break;
     case "agent": {
       const a = cleanAgent(msg);
@@ -262,20 +293,31 @@ export function handle(peer, msg, room) {
       break;
     }
     case "comment":
+      // View only (the room's sharing mode, or what the host set for this
+      // person): they watch, the host's side comments.
+      if (room.canComment && !room.canComment(peer)) {
+        room.reply({ t: "notice", code: "view_only", text: "You can only view in this room, so your comment wasn't posted." });
+        break;
+      }
       handleComment(peer, msg, room);
       break;
     case "sync":
       // Encrypted file update (live sync). Opaque to the room: only helpers
       // send it, only helpers get it, and nothing is stored.
       if (peer.role !== "helper" || typeof msg.d !== "string" || typeof msg.iv !== "string" || msg.iv.length > 32) break;
-      room.broadcastHelpers({ t: "sync", conn: peer.conn, iv: msg.iv, d: msg.d });
+      // `only` / `except`: the sender's routing by user id (a host sends its
+      // code only to people allowed to edit).
+      {
+        const ids = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === "string" && x.length <= 64).slice(0, 200) : null);
+        room.broadcastHelpers({ t: "sync", conn: peer.conn, iv: msg.iv, d: msg.d }, { only: ids(msg.only), except: ids(msg.except) });
+      }
       break;
   }
   return peer;
 }
 
 export function leaveMessage(peer) {
-  return { t: "leave", conn: peer.conn, role: peer.role };
+  return { t: "leave", conn: peer.conn, role: peer.role, ...(peer.host ? { host: true } : {}) };
 }
 
 export function freshAgents(agents) {

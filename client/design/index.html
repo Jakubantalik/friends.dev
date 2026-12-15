@@ -21,26 +21,30 @@
   .sw i { flex: none; width: 22px; height: 22px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--c-hairline2); }
   .sw span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .stage { position: relative; min-height: 72px; border-radius: 12px; background: var(--c-field-bg); padding: 16px; display: flex; align-items: center; gap: 12px; overflow: hidden; }
+  .stage { position: relative; min-height: 72px; border-radius: var(--r-well); background: var(--c-well); padding: 16px; display: flex; align-items: center; gap: 12px; overflow: hidden; }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   td { padding: 6px 0; border-top: 1px solid var(--c-line); vertical-align: top; }
   td:first-child { width: 42%; color: var(--c-text); font-weight: 500; }
   td:last-child { color: var(--c-text-mut); }
-  .menu { position: absolute; left: 16px; top: 58px; width: 200px; padding: 6px; background: var(--surface); border-radius: 12px; box-shadow: var(--menu-shadow); z-index: 2; }
-  .menu button { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; color: var(--c-text); cursor: pointer; }
-  .menu button:hover { background: var(--c-ghost-h); }
+  .menu { position: absolute; left: 16px; top: 58px; width: 200px; z-index: 2; }
   .side { position: absolute; top: 10px; right: 10px; bottom: 10px; width: 200px; padding: 14px; font-size: 13px; }
   .toasts { position: absolute; left: 50%; bottom: 16px; width: 0; height: 0; }
   .count { position: relative; }
   .tt-host { position: relative; }
   .lines .t-reveal { display: block; font-size: 13px; }
+  .studio { max-width: 320px; display: flex; flex-direction: column; gap: 16px; padding: 16px; border-radius: var(--r-panel); background: var(--surface); box-shadow: var(--panel-shadow); }
+  .studio .group { display: flex; flex-direction: column; gap: 12px; }
+  .studio .group > .r-title { margin-bottom: 4px; }
+  .studio .bleed { margin: 0 -16px; }
+  .row.tight { gap: 4px; }
+  #swatches { gap: 8px; }
 </style>
 </head>
 <body>
 <main>
   <header class="t-reveal">
     <h1>Refine design system</h1>
-    <p>The look and motion of the Friends.dev overlay. Served from this machine at <b>/design/refine.css</b>, with Inter at <b>/design/fonts/</b>. Follows your system's light or dark mode.</p>
+    <p>The look and motion of the Friends.dev overlay, matched to the Libraries.dev Studio app: the same panels, pill controls, sliders and colors. Served from this machine at <b>/design/refine.css</b>, with Inter at <b>/design/fonts/</b>. Follows your system's light or dark mode.</p>
   </header>
 
   <section class="r-card t-reveal" style="--d:1">
@@ -49,13 +53,12 @@
   </section>
 
   <section class="r-card t-reveal" style="--d:2">
-    <h2>Type and controls</h2>
-    <p class="note">Inter, 13px/500 for UI. Buttons press to <code>scale 0.96</code>.</p>
+    <h2>Type and buttons</h2>
+    <p class="note">Inter, 13px/500 for UI. Every control is a 32px pill and presses to <code>scale 0.96</code>.</p>
     <div class="row">
       <button class="btn-blue">Primary</button>
       <button class="btn-sec">Secondary</button>
-      <button class="chip">Chip</button>
-      <button class="chip" aria-pressed="true">Chip on</button>
+      <button class="btn-ghost">Ghost<svg viewBox="0 0 16 16" width="16" height="16"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="ib" aria-label="Icon button"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
       <kbd>C</kbd>
     </div>
@@ -63,12 +66,36 @@
   </section>
 
   <section class="r-card t-reveal" style="--d:3">
+    <h2>Studio controls</h2>
+    <p class="note">The control panel of the Libraries.dev Studio: flat pills on a 4% wash, the selected one lifts as a raised pill; value sliders carry their label on the fill.</p>
+    <div class="studio">
+      <div class="t-tabs" id="seg" style="--n:2;--i:0;width:236px" role="tablist">
+        <span class="t-tabs-pill"></span>
+        <button class="t-tab" role="tab" aria-selected="true">Manual controls</button>
+        <button class="t-tab" role="tab" aria-selected="false">Agent</button>
+      </div>
+      <hr class="r-rule bleed" />
+      <div class="group"><p class="r-title">Family</p>
+        <div class="row tight" role="radiogroup" data-chips><button class="chip" aria-checked="true" role="radio">Rotate</button><button class="chip" aria-checked="false" role="radio">Pulse</button></div></div>
+      <hr class="r-rule bleed" />
+      <div class="group"><p class="r-title">Color theme</p>
+        <div class="row tight" role="radiogroup" data-chips><button class="chip" aria-checked="true" role="radio">Colorful</button><button class="chip" aria-checked="false" role="radio">Mono</button><button class="chip" aria-checked="false" role="radio">Ocean</button><button class="chip" aria-checked="false" role="radio">Sunset</button></div>
+        <div class="row tight" role="radiogroup" id="swatches"></div></div>
+      <hr class="r-rule bleed" />
+      <div class="group"><p class="r-title">Motion</p>
+        <label class="r-slider" data-unit="s" data-min="0.2" data-max="4" data-step="0.01"><span class="r-slider-fill"></span><span class="r-slider-label">Duration</span><span class="r-slider-value"></span><input type="range" aria-label="Duration" /></label>
+        <label class="r-slider" data-unit="%" data-min="0" data-max="100" data-step="1" data-v="100"><span class="r-slider-fill"></span><span class="r-slider-label">Strength</span><span class="r-slider-value"></span><input type="range" aria-label="Strength" /></label>
+        <label class="r-slider" data-unit="px" data-min="0" data-max="32" data-step="1" data-v="16"><span class="r-slider-fill"></span><span class="r-slider-label">Corner radius</span><span class="r-slider-value"></span><input type="range" aria-label="Corner radius" /></label></div>
+    </div>
+  </section>
+
+  <section class="r-card t-reveal" style="--d:4">
     <h2>Motion</h2>
     <p class="note">Every animation is a transitions.dev recipe, tuned through the tokens in refine.css. Pro recipes are marked.</p>
 
     <div class="stage" style="min-height:200px; align-items:flex-start">
       <button class="btn-sec" id="dd-btn">05 Menu dropdown</button>
-      <div class="menu t-dropdown" id="dd"><button>Rename</button><button>Duplicate</button><button>Delete</button></div>
+      <div class="menu r-menu t-dropdown" id="dd"><button class="r-menu-item">Rename</button><button class="r-menu-item">Duplicate</button><div class="r-menu-sep"></div><button class="r-menu-item">Delete</button></div>
       <button class="btn-sec" id="panel-btn">07 Panel reveal</button>
       <div class="side r-card t-panel-slide" id="side" data-open="false" data-phase="opening">Comments and activity</div>
     </div>
@@ -119,7 +146,7 @@
     <p class="note">The overlay also uses the Pro <b>smoky dissolve</b> when a comment thread is deleted (client/motion/smoky-dissolve.js).</p>
   </section>
 
-  <section class="r-card t-reveal" style="--d:4">
+  <section class="r-card t-reveal" style="--d:5">
     <h2>Where each recipe is used</h2>
     <table>
       <tr><td>05 Menu dropdown</td><td>People popover, join card, comment thread card</td></tr>
@@ -133,6 +160,7 @@
       <tr><td>15 Shimmer text</td><td>What an agent is doing right now</td></tr>
       <tr><td>04 Text states swap</td><td>Cursor chat, agent status changes, Copy → Copied</td></tr>
       <tr><td>18 Texts reveal</td><td>New comments, panel items, this page</td></tr>
+      <tr><td>12 Error state shake</td><td>Invite by email with an address that doesn't look right</td></tr>
       <tr><td>01 Card resize</td><td>Comment pin preview, element boxes, cursor chat tag</td></tr>
       <tr><td>21 Accordion (chevron)</td><td>Dock chevron</td></tr>
       <tr><td>Spinner to check morph (Pro)</td><td>Agent status: working, then done</td></tr>
@@ -146,9 +174,31 @@
   const $ = (id) => document.getElementById(id);
 
   // Color tokens, read live so light and dark both show.
-  const tokens = ["--c-text", "--c-text-mut", "--c-text-faint", "--c-blue", "--c-blue-bg", "--c-sec", "--c-field-bg", "--c-line",
-    "--surface", "--surface-h", "--page-bg", "--tt-bg", "--c-success", "--c-warn", "--c-danger"];
+  const tokens = ["--c-text", "--c-text-mut", "--c-text-faint", "--c-control-text", "--c-blue", "--c-blue-bg", "--c-control-bg", "--c-control-on",
+    "--c-tabs-pill", "--c-line", "--surface", "--menu-bg", "--c-well", "--page-bg", "--tt-bg", "--c-success", "--c-warn", "--c-danger"];
   $("colors").innerHTML = tokens.map((t) => `<div class="sw"><i style="background:var(${t})"></i><span>${t.slice(2)}</span></div>`).join("");
+
+  // Studio controls: segmented bar (16 tabs sliding), pill radios, swatches, value sliders.
+  $("seg").querySelectorAll(".t-tab").forEach((b, i, all) => b.onclick = () => {
+    $("seg").style.setProperty("--i", i);
+    all.forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+  });
+  document.querySelectorAll("[data-chips]").forEach((g) => g.querySelectorAll(".chip").forEach((c, _, all) => c.onclick = () =>
+    all.forEach((x) => x.setAttribute("aria-checked", String(x === c)))));
+  const swatchColors = ["#ff4d6d", "#ff7a1a", "#f5b400", "#1fb25a", "#00a7c4", "#7c5cff"];
+  $("swatches").innerHTML = swatchColors.map((c, i) => `<button class="r-swatch" role="radio" aria-label="${c}" aria-checked="${i === 4}" style="--c:${c}"></button>`).join("");
+  $("swatches").querySelectorAll(".r-swatch").forEach((b, _, all) => b.onclick = () => all.forEach((x) => x.setAttribute("aria-checked", String(x === b))));
+  document.querySelectorAll(".r-slider").forEach((sl) => {
+    const input = sl.querySelector("input"); const out = sl.querySelector(".r-slider-value");
+    const { unit, min, max, step } = sl.dataset;
+    Object.assign(input, { min, max, step, value: sl.dataset.v ?? 1.96 });
+    const paint = () => {
+      const v = +input.value;
+      sl.style.setProperty("--v", (v - min) / (max - min));
+      out.textContent = (unit === "s" ? v.toFixed(2) : Math.round(v)) + unit;
+    };
+    input.oninput = paint; paint();
+  });
 
   // 05 dropdown
   const dd = $("dd");

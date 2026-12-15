@@ -7,7 +7,7 @@ const TARGETS = ["h1", "h2", "nav", "button", "a", "img", "p", "input", "section
 
 const BOTS = [
   {
-    user: { id: "bot-anna", name: "Anna", color: "#e64fd6", agent: "codex" },
+    user: { id: "bot-anna", name: "Anna", color: "#1d78ff", agent: "codex" },
     agent: { key: "codex", label: "Codex" },
     chats: ["this spacing feels tight", "love the new hero", "can we try a softer shadow?"],
     // Leaves one comment pinned to the headline (once per room).
@@ -91,10 +91,11 @@ function runBot(url, bot, delay) {
       later(doJob, delay + 2500);
       every(doJob, rand(11000, 16000));
     });
-    ws.on("close", () => {
+    ws.on("close", (code) => {
       timers.forEach((t) => { clearTimeout(t); clearInterval(t); });
       timers = [];
-      if (alive) setTimeout(start, 1000);
+      // 4001 / 4003: the host removed or blocked this bot · 4429: the room is full. It stays out.
+      if (alive && code !== 4001 && code !== 4003 && code !== 4429) setTimeout(start, 1000);
     });
     ws.on("error", () => {});
   }

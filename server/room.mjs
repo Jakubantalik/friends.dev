@@ -9,7 +9,7 @@ import { WebSocketServer } from "ws";
 import { roomOriginAllowed } from "./origins.mjs";
 import { readFileSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import { ROOM_ID, MAX_MESSAGE, newRoomId, parse, handle, leaveMessage, freshAgents, newComments } from "./protocol.mjs";
+import { ROOM_ID, MAX_MESSAGE, newRoomId, parse, handle, leaveMessage, freshAgents, newComments, cleanRoomName, cleanUser } from "./protocol.mjs";
 
 export { newRoomId };
 
@@ -45,9 +45,11 @@ export function fileStore(dir) {
 }
 
 class Room {
-  constructor(id, store) {
+  constructor(id, store, nameOf, isBlocked = () => false) {
     this.id = id;
     this.store = store;
+    this.nameOf = nameOf;
+    this.isBlocked = isBlocked;
     this.peers = new Map(); // ws → peer state
     this.agents = new Map(); // agent id → last agent message
     this.comments = store ? store.load(id) : newComments();
@@ -57,10 +59,14 @@ class Room {
     const peers = [...this.peers.values()].filter((p) => p && p.conn !== selfConn);
     for (const [k, a] of this.agents) if (!freshAgents([a]).length) this.agents.delete(k);
     return {
-      peers: peers.filter((p) => p.role === "browser").map(({ conn, user, page }) => ({ conn, user, page, cursor: null })),
-      helpers: peers.filter((p) => p.role === "helper").map(({ conn, user }) => ({ conn, user })),
+      peers: peers.filter((p) => p.role === "browser").map(({ conn, user, page, cursor, cursorPath, pick }) => ({
+        conn, user, page, cursor: cursor || null, ...(cursor && cursorPath ? { cursorPath } : {}), ...(pick ? { pick } : {}) })),
+      helpers: peers.filter((p) => p.role === "helper").map(({ conn, user, host }) => ({ conn, user, ...(host ? { host: true } : {}) })),
+      // A local room runs on the host's computer: while it's open, so are they.
+      hostOnline: true,
       // viewers are never listed
       agents: [...this.agents.values()],
+      name: this.nameOf(this.id),
     };
   }
 
@@ -79,24 +85,36 @@ class Room {
     this.peers.set(ws, null);
     const api = {
       roomId: this.id,
+      verifiedHost: Boolean(ws.verifiedHost),
       snapshot: (self) => this.snapshot(self),
       reply: (m) => ws.readyState === 1 && ws.send(JSON.stringify(m)),
       broadcast: (m, exceptSelf) => this.broadcast(m, exceptSelf ? ws : null),
-      broadcastHelpers: (m) => {
+      broadcastHelpers: (m, route) => {
         const data = JSON.stringify(m);
         for (const [other, p] of this.peers) {
-          if (other !== ws && p?.role === "helper" && other.readyState === 1) other.send(data);
+          if (other === ws || p?.role !== "helper" || other.readyState !== 1) continue;
+          const id = p.user?.id;
+          if (route?.only && !route.only.includes(id)) continue;
+          if (route?.except && route.except.includes(id)) continue;
+          other.send(data);
         }
       },
       setAgent: (a) => this.agents.set(a.id, a),
       dropAgent: (id) => this.agents.delete(id),
       comments: this.comments,
       commentsChanged: () => this.store && this.store.save(this.id, this.comments),
+      canComment: (peer) => !ws.allowComment || ws.allowComment(peer),
     };
     ws.on("message", (raw) => {
+      if (ws.removed) return;
       const msg = parse(raw);
       if (!msg) return;
       if (msg.t === "bye") return ws.close();
+      // Someone the host blocked: turned away before anyone sees them join.
+      if (msg.t === "hello" && !this.peers.get(ws) && this.isBlocked(cleanUser(msg.user).id)) {
+        this.drop(ws, true);
+        return;
+      }
       this.peers.set(ws, handle(this.peers.get(ws), msg, api));
     });
     ws.on("close", () => {
@@ -105,16 +123,54 @@ class Room {
       if (peer) this.broadcast(leaveMessage(peer));
     });
   }
+
+  // Close one connection for good: 4001 removed, 4003 blocked. Clients don't
+  // reconnect after these codes.
+  drop(ws, blocked) {
+    ws.removed = true;
+    try { ws.send(JSON.stringify({ t: "removed", blocked })); } catch {}
+    try { ws.close(blocked ? 4003 : 4001, blocked ? "blocked" : "removed"); } catch {}
+    setTimeout(() => { try { ws.terminate(); } catch {} }, 2000).unref?.();
+  }
+
+  // The host removed someone: every tab and helper of theirs, and their agents.
+  remove(userId, blocked) {
+    let n = 0;
+    for (const [ws, p] of this.peers) {
+      if (!p || p.user.id !== userId || ws.removed) continue;
+      this.drop(ws, blocked);
+      n++;
+    }
+    for (const [id, a] of this.agents) {
+      if (a.user?.id !== userId) continue;
+      this.agents.delete(id);
+      this.broadcast({ ...a, state: "gone" });
+    }
+    return n;
+  }
 }
 
 // Mounts rooms on an existing http.Server under /r/<room-id>/ws.
 // Pages from other websites are turned away (see origins.mjs).
-export function attachRooms(server, { onlyRoom = null, store = null, allowOrigin = roomOriginAllowed } = {}) {
+// The room's name belongs to the host: it comes from `name` here, and only
+// setName() (the host's own helper) changes it.
+// allowRequest(req): false turns a connection away (401), e.g. a room with
+// a password and a visitor who can't prove they know it.
+export function attachRooms(server, { onlyRoom = null, store = null, allowOrigin = roomOriginAllowed, allowRequest = () => true, allowComment = () => true, isHost = () => false, name = "" } = {}) {
   const rooms = new Map();
+  // People the host blocked, by user id. Kept until the helper stops.
+  const blocked = new Set();
+  const isBlocked = (id) => blocked.has(id);
+  let roomName = cleanRoomName(name);
+  const nameOf = () => roomName;
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
 
-  const onUpgrade = (req, socket, head) => {
+  // other: what a server attached with a fallback does with upgrades that
+  // aren't a room socket (the tunnel passes them to the host's shared app,
+  // for its hot reload).
+  const onUpgrade = (req, socket, head, other = null) => {
     const m = (req.url || "").match(/^\/r\/([^/?#]+)\/ws(?:\?|$)/);
+    if (!m && other) { other(req, socket, head); return; }
     if (!m || !ROOM_ID.test(m[1]) || (onlyRoom && m[1] !== onlyRoom)) {
       socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
       socket.destroy();
@@ -125,10 +181,19 @@ export function attachRooms(server, { onlyRoom = null, store = null, allowOrigin
       socket.destroy();
       return;
     }
+    if (!allowRequest(req)) {
+      socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+      socket.destroy();
+      return;
+    }
     wss.handleUpgrade(req, socket, head, (ws) => {
       const id = m[1];
-      if (!rooms.has(id)) rooms.set(id, new Room(id, store));
+      if (!rooms.has(id)) rooms.set(id, new Room(id, store, nameOf, isBlocked));
       ws.isAlive = true;
+      // The host's own helper (isHost checks its secret), marked for joiners.
+      ws.verifiedHost = Boolean(isHost(req));
+      // Checked on every comment, so a change of sharing mode applies at once.
+      ws.allowComment = (peer) => allowComment(req, peer);
       ws.on("pong", () => { ws.isAlive = true; });
       rooms.get(id).attach(ws);
     });
@@ -147,8 +212,24 @@ export function attachRooms(server, { onlyRoom = null, store = null, allowOrigin
 
   return {
     room: (id) => rooms.get(id),
+    get name() { return roomName; },
+    // Rename, and tell everyone in the room.
+    setName(next) {
+      roomName = cleanRoomName(next);
+      for (const r of rooms.values()) r.broadcast({ t: "room", name: roomName });
+      return roomName;
+    },
+    // Host only (the helper checks): close someone's connections; a block
+    // also turns them away when they come back. Returns connections closed.
+    remove(userId, { block = false } = {}) {
+      if (block) blocked.add(userId);
+      let n = 0;
+      for (const r of rooms.values()) n += r.remove(userId, block);
+      return n;
+    },
+    unblock: (userId) => blocked.delete(userId),
     // Serve the same rooms on another server too (the tunnel's public port).
-    attach: (other) => other.on("upgrade", onUpgrade),
+    attach: (other, fallback = null) => other.on("upgrade", (req, socket, head) => onUpgrade(req, socket, head, fallback)),
     close() { clearInterval(beat); wss.close(); },
   };
 }

@@ -1,11 +1,16 @@
 /* ─────────────────────────────────────────────────────────────────────────────
    Refine design system, local copy for Friends.dev.
 
-   Colors, shadows, type and components come from the transitions.dev Refine
-   panel (transitions.dev/refine/demo.html: the :root tokens and the
-   html[data-tl-theme="dark"] overrides, exact Figma values). Motion comes from
-   transitions.dev: the shared token scale (_root.css) plus the recipes each
-   component uses, named in its comment. Pro recipes are marked (Pro).
+   Colors, shadows, type and controls follow the Libraries.dev Studio app
+   (libraries.dev/studio/app.html: the site.css and playground.css tokens,
+   light and dark). Studio is built on the transitions.dev Refine panel, so
+   the class names stay Refine's: a deeper #070707 ground in dark, white or
+   #1b1b1b panels on a hairline ring at a 16px radius, 32px pill controls
+   whose selected state lifts as a neutral raised pill (not blue), a
+   transparent segmented bar, translucent hairline rules, and the flat blue
+   Pro wash for the primary action. Motion comes from transitions.dev: the
+   shared token scale (_root.css) plus the recipes each component uses,
+   named in its comment. Pro recipes are marked (Pro).
 
    Everything is served by the local helper, nothing from a CDN:
      /design/refine.css             this file
@@ -27,39 +32,61 @@
 }
 
 :root, :host {
-  /* ── color (Refine, light) ── */
-  --c-text: #17181c; --c-text-strong: #1b1b1b; --c-text-mut: #585858;
-  --c-text-mut2: #696969; --c-text-faint: #979797; --c-count: #9b9b9b;
-  --c-label: #5e6073; --c-ruler: #8b9099;
-  --c-blue: #0071e2; --c-blue-pressed: #0073e5; --c-blue-bg: rgba(0,117,237,0.06); --c-blue-bg-h: rgba(0,117,237,0.1);
-  --c-blue-bg-a: rgba(0,117,237,0.14); --c-blue-ring: rgba(0,102,215,0.1);
-  --c-sec: rgba(170,170,170,0.1); --c-sec-h: rgba(170,170,170,0.2); --c-sec-a: rgba(170,170,170,0.28);
-  --c-ghost-h: #f7f7f7; --c-ghost-a: #f0f0f0;
-  --c-field-bg: rgba(238,238,239,0.51); --c-fill: rgba(219,219,219,0.4); --c-fill-a: rgba(219,219,219,0.6);
-  --c-track: #eeeeef; --c-track-h: #e9e9e9; --c-thumb: #767676;
-  --c-line: #f0f0f0; --c-hairline: rgba(0,0,0,0.04); --c-hairline2: rgba(0,0,0,0.06);
-  /* surfaces: Refine panel body and raised buttons */
-  --surface: #ffffff; --surface-h: #f9f9f9; --page-bg: #eeeeee;
-  --tt-bg: #ffffff; --tt-fg: #2f2f2f;
+  /* ── color (Studio, light: playground.css :root + site.css paper) ── */
+  --c-text: #171717; --c-text-strong: #111111; --c-text-mut: #6d6d6d;
+  --c-text-mut2: #6d6d6d; --c-text-faint: #8f8f8f; --c-count: #8f8f8f;
+  --c-label: #6d6d6d; --c-ruler: #8b9099;
+  /* blue: the Studio's flat Pro wash (--pro-tint-*), no ring */
+  --c-blue: #0062d6; --c-blue-pressed: #0052b4; --c-blue-bg: rgba(0,113,252,0.10); --c-blue-bg-h: rgba(0,113,252,0.16);
+  --c-blue-bg-a: rgba(0,113,252,0.22); --c-blue-ring: rgba(0,102,215,0.1);
+  --c-sec: rgba(0,0,0,0.04); --c-sec-h: rgba(0,0,0,0.06); --c-sec-a: rgba(0,0,0,0.08);
+  --c-ghost-h: rgba(0,0,0,0.04); --c-ghost-a: rgba(0,0,0,0.06);
+  --c-field-bg: rgba(0,0,0,0.04); --c-fill: rgba(0,0,0,0.06); --c-fill-a: rgba(0,0,0,0.08);
+  --c-track: rgba(0,0,0,0.06); --c-track-h: rgba(0,0,0,0.1); --c-thumb: #767676;
+  --c-line: rgba(0,0,0,0.06); --c-hairline: rgba(0,0,0,0.04); --c-hairline2: rgba(0,0,0,0.06);
+  --c-focus: #585858;
+  /* Studio controls (--pg-control-*): pills and sliders rest flat on a 4%
+     wash and lift as a raised pill when selected. */
+  --c-control-bg: rgba(0,0,0,0.04); --c-control-bg-h: rgba(0,0,0,0.06);
+  --c-control-text: #6d6d6d; --c-control-text-h: #2b2b2b;
+  --c-control-on: #ffffff; --c-control-on-text: #17181c;
+  --c-grab: #b3b3b3; --c-swatch-ring: rgba(0,0,0,0.12);
+  /* segmented bar (--pg-tabs-*): no track, the pill alone marks the choice */
+  --c-tabs-bg: transparent; --c-tabs-pill: #ffffff;
+  --c-tabs-text: #828282; --c-tabs-text-h: #2a2a2a; --c-tabs-text-on: #111111;
+  /* secondary pill (Studio's Copy prompt) */
+  --c-btn-sec: #ffffff; --c-btn-sec-h: #fafafa; --c-btn-sec-a: #f1f1f1;
+  /* surfaces: Studio panel, menu, inner well (stage / code) and page */
+  --surface: #ffffff; --surface-h: #fafafa; --page-bg: #fdfdfd;
+  --menu-bg: #ffffff; --c-well: #f9f9f9;
+  --tt-bg: #ffffff; --tt-fg: #17181c;
   /* status: transitions.dev success green, Refine destructive red */
   --c-success: #35ba00; --c-warn: #f5b400; --c-danger: #e5484d;
   --c-ink-on-color: #ffffff;
 
-  /* ── shadow recipes (Refine, exact Figma) ── */
+  /* ── shadow recipes (Studio / Refine, exact Figma) ── */
   --ring: inset 0 0 0 1px rgba(0,0,0,0.06), inset 0 -1px 0 0 rgba(0,0,0,0.06), inset 0 0 0 1px rgba(196,196,196,0.1);
-  --ring-blue: inset 0 0 0 1px rgba(0,101,208,0.1), inset 0 -1px 0 0 rgba(3,66,142,0.15);
+  --ring-blue: none;
   --drop: 0 1px 3px 0 rgba(0,0,0,0.04);
   --drop-btn: 0 1px 3px 0 rgba(4,41,117,0.08);
   --shadow-btn: 0 1px 3px 0 rgba(0,0,0,0.04), inset 0 0 0 1px rgba(0,0,0,0.06), inset 0 -1px 0 0 rgba(0,0,0,0.10), inset 0 0 0 1px rgba(196,196,196,0.10);
+  /* Primary blue button: a soft blue ring, a darker bottom edge and a lift. */
+  --shadow-btn-blue: 0 1px 3px 0 rgba(0,0,0,0.04), inset 0 0 0 1px rgba(0,101,208,0.10), inset 0 -1px 0 0 rgba(0,0,0,0.06), inset 0 0 0 1px rgba(196,196,196,0.10);
   --shadow-btn-inset: inset 0 0 0 1px rgba(0,0,0,0.06), inset 0 -1px 0 0 rgba(0,0,0,0.10), inset 0 0 0 1px rgba(196,196,196,0.10);
+  --shadow-control-on: var(--shadow-btn);
+  --shadow-tabs-pill: var(--shadow-btn);
   --shadow-border: 0 0 0 1px rgba(0,0,0,0.06), 0 1px 2px -1px rgba(0,0,0,0.06), 0 2px 4px 0 rgba(0,0,0,0.04);
-  --panel-shadow: 0 0 0 1px rgba(0,0,0,0.08), 0 2px 6px 0 rgba(0,0,0,0.05), 0 4px 42px 0 rgba(0,0,0,0.06);
+  --panel-shadow: 0 1px 3px 0 rgba(0,0,0,0.04), 0 4px 42px 0 rgba(0,0,0,0.04), inset 0 0 0 1px rgba(0,0,0,0.08);
   --menu-shadow: 0 0 0 1px rgba(0,0,0,0.06), 0 2px 6px rgba(0,0,0,0.05), 0 4px 42px rgba(0,0,0,0.06);
+  --tt-shadow: 0 2px 8px 0 rgba(0,0,0,0.04), 0 0 0 1px rgba(0,0,0,0.06), 0 1px 1px 0 rgba(0,0,0,0.04);
   --card-shadow: 0 0 0 1px rgba(0,0,0,0.05), 0 1px 2px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.06);
 
-  /* ── type ── */
+  /* ── shape: Studio panel 16, well 12, pill controls 36, slider 8 ── */
+  --r-panel: 16px; --r-well: 12px; --r-pill: 36px; --r-slider: 8px; --r-field: 12px;
+
+  /* ── type: Inter for UI (as the Studio), Roboto Mono when installed ── */
   --font: "Refine Inter", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  --font-mono: "Roboto Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
 
   /* ── motion: transitions.dev shared scale ── */
   --duration-stagger: 40ms; --duration-micro: 80ms; --duration-quick: 150ms; --duration-fast: 250ms;
@@ -105,6 +132,9 @@
   --toast-open: 350ms; --toast-close: 250ms; --toast-distance: 16px; --toast-blur: 2px; --toast-scale: 0.97;
   --toast-ease: cubic-bezier(0.22, 1, 0.36, 1);
   /* 27 toggle (travel matches the 34×20 switch) */
+  /* 12 error state shake */
+  --shake-distance: 6px; --shake-overshoot: 4px; --shake-dur-a: 80ms; --shake-dur-b: 60ms;
+  --shake-ease: cubic-bezier(0.22, 1, 0.36, 1); --revert-hold: 3000ms; --revert-dur: 280ms;
   --toggle-dur: 350ms; --toggle-travel: 14px; --toggle-ov1: 1px; --toggle-ov2: 0px; --toggle-track: 0ms;
   --toggle-ease: cubic-bezier(0.34, 1.35, 0.64, 1);
   /* 32 banner stacking */
@@ -127,28 +157,41 @@
   --smoky-churn: 30; --smoky-spread: 0;
 }
 
-/* Dark: Refine's html[data-tl-theme="dark"] overrides, following the system. */
+/* Dark: the Studio's html[data-theme="dark"] values, following the system. */
 @media (prefers-color-scheme: dark) {
   :root, :host {
     --c-text: #fbfbfb; --c-text-strong: #fbfbfb; --c-text-mut: #979797;
-    --c-text-mut2: #979797; --c-text-faint: #8b8b8b; --c-count: #8b8b8b; --c-label: #979797;
-    --c-sec: rgba(255,255,255,0.06); --c-sec-h: rgba(255,255,255,0.1); --c-sec-a: rgba(255,255,255,0.12);
+    --c-text-mut2: #b1b1b1; --c-text-faint: #8f8f8f; --c-count: #8f8f8f; --c-label: #979797;
+    --c-blue: #7db4ff; --c-blue-pressed: #9cc6ff; --c-blue-bg: rgba(0,113,252,0.18);
+    --c-blue-bg-h: rgba(0,113,252,0.26); --c-blue-bg-a: rgba(0,113,252,0.32); --c-blue-ring: rgba(85,207,255,0.06);
+    --c-sec: rgba(255,255,255,0.04); --c-sec-h: rgba(255,255,255,0.08); --c-sec-a: rgba(255,255,255,0.12);
     --c-ghost-h: rgba(255,255,255,0.04); --c-ghost-a: rgba(255,255,255,0.06);
-    --c-field-bg: rgba(255,255,255,0.04); --c-fill: rgba(255,255,255,0.1); --c-fill-a: rgba(255,255,255,0.12);
-    --c-track: rgba(255,255,255,0.1); --c-track-h: rgba(255,255,255,0.14); --c-thumb: #767676;
-    --c-line: #262626; --c-hairline: rgba(255,255,255,0.04); --c-hairline2: rgba(255,255,255,0.06);
-    --c-blue: #3b9bff; --c-blue-pressed: #5cb0ff; --c-blue-bg: rgba(0,128,255,0.17);
-    --c-blue-bg-h: rgba(0,128,255,0.24); --c-blue-bg-a: rgba(0,128,255,0.3); --c-blue-ring: rgba(85,207,255,0.06);
-    --surface: #1b1b1b; --surface-h: #222222; --page-bg: #121212;
-    --tt-bg: #262626; --tt-fg: #fbfbfb;
+    --c-field-bg: rgba(255,255,255,0.04); --c-fill: rgba(255,255,255,0.08); --c-fill-a: rgba(255,255,255,0.12);
+    --c-track: rgba(255,255,255,0.08); --c-track-h: rgba(255,255,255,0.12); --c-thumb: #767676;
+    --c-line: rgba(255,255,255,0.04); --c-hairline: rgba(255,255,255,0.04); --c-hairline2: rgba(255,255,255,0.06);
+    --c-focus: #a5a5a5;
+    --c-control-bg: rgba(255,255,255,0.04); --c-control-bg-h: rgba(255,255,255,0.08);
+    --c-control-text: #b1b1b1; --c-control-text-h: #e0e0e0;
+    --c-control-on: rgba(255,255,255,0.08); --c-control-on-text: #fbfbfb;
+    --c-grab: #767676; --c-swatch-ring: rgba(255,255,255,0.14);
+    --c-tabs-bg: transparent; --c-tabs-pill: rgba(255,255,255,0.12);
+    --c-tabs-text: #979797; --c-tabs-text-h: #fbfbfb; --c-tabs-text-on: #fbfbfb;
+    --c-btn-sec: rgba(255,255,255,0.06); --c-btn-sec-h: rgba(255,255,255,0.1); --c-btn-sec-a: rgba(255,255,255,0.12);
+    --surface: #1b1b1b; --surface-h: #222222; --page-bg: #070707;
+    --menu-bg: #202020; --c-well: #111111;
+    --tt-bg: #181818; --tt-fg: #e3e3e3;
     --ring: inset 0 0 0 1px rgba(255,255,255,0.04), inset 0 1px 0 0 rgba(255,255,255,0.06);
-    --ring-blue: inset 0 0 0 1px rgba(85,207,255,0.04), inset 0 1px 0 0 rgba(85,207,255,0.06);
     --drop: 0 1px 1px 0 rgba(0,0,0,0.24);
     --drop-btn: 0 1px 1px 0 rgba(0,0,0,0.24);
     --shadow-btn: 0 1px 1px 0 rgba(0,0,0,0.24), inset 0 0 0 1px rgba(255,255,255,0.04), inset 0 1px 0 0 rgba(255,255,255,0.06);
+    --shadow-btn-blue: 0 1px 1px 0 rgba(0,0,0,0.24), inset 0 0 0 1px rgba(125,180,255,0.14), inset 0 1px 0 0 rgba(255,255,255,0.06);
     --shadow-btn-inset: inset 0 0 0 1px rgba(255,255,255,0.04), inset 0 1px 0 0 rgba(255,255,255,0.06);
-    --menu-shadow: 0 0 0 1px rgba(0,0,0,0.06), 0 2px 6px rgba(0,0,0,0.05), 0 4px 42px rgba(0,0,0,0.24);
-    --panel-shadow: 0 2px 6px 0 rgba(0,0,0,0.05), 0 4px 42px 0 rgba(0,0,0,0.24), 0 0 0 1px rgba(255,255,255,0.04) inset, 0 1px 0 0 rgba(255,255,255,0.02) inset;
+    --shadow-tabs-pill: 0 1px 1px 0 rgba(0,0,0,0.12), inset 0 1px 0 0 rgba(255,255,255,0.06);
+    --menu-shadow: 0 0 0 1px rgba(0,0,0,0.06), 0 2px 6px rgba(0,0,0,0.05), 0 4px 42px rgba(0,0,0,0.24),
+      inset 0 0 0 1px rgba(255,255,255,0.04), inset 0 1px 0 0 rgba(255,255,255,0.03);
+    --panel-shadow: 0 2px 6px 0 rgba(0,0,0,0.05), 0 4px 42px 0 rgba(0,0,0,0.24), inset 0 0 0 1px rgba(255,255,255,0.04), inset 0 1px 0 0 rgba(255,255,255,0.02);
+    --tt-shadow: 0 1px 16px 0 rgba(0,0,0,0.4), inset 0 1px 0 0 rgba(255,255,255,0.04), inset 0 0 0 1px rgba(0,0,0,0.06),
+      inset 0 -1px 0 0 rgba(0,0,0,0.06), inset 0 0 0 1px rgba(196,196,196,0.08);
     --card-shadow: 0 0 0 1px rgba(255,255,255,0.06), 0 1px 2px rgba(0,0,0,0.4), 0 8px 24px rgba(0,0,0,0.5);
     --shimmer-base: #7a7a7a; --shimmer-highlight: #ffffff;
     --check-arc: #bdbdbd; --check-track: rgba(255,255,255,0.14);
@@ -157,64 +200,352 @@
 
 /* ═════════════════════════════ components ═════════════════════════════ */
 
-/* Buttons. Refine: hover/press colors change over 0.12s, press scales to 0.96. */
+/* Buttons. Studio pills: 32px, fully round, colors change over 0.14s,
+   press scales to 0.96. */
+/* Primary: the Studio's blue Pro wash with a soft ring and lift (--shadow-btn-blue), blue ink. */
 .btn-blue { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 34px; padding: 0 12px; border: none; border-radius: 60px; background: transparent; color: var(--c-blue);
-  box-shadow: var(--drop-btn); font: inherit; font-size: 13px; font-weight: 500; line-height: 14px; cursor: pointer; white-space: nowrap;
-  transition: color 0.12s ease, scale 0.12s ease; }
-.btn-blue::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--c-blue-bg); transition: background 0.12s ease; z-index: -1; }
-.btn-blue::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--ring-blue); pointer-events: none; }
+  height: 32px; padding: 0 12px; border: none; border-radius: var(--r-pill); background: transparent; color: var(--c-blue);
+  font: inherit; font-size: 13px; font-weight: 500; line-height: 14px; cursor: pointer; white-space: nowrap;
+  -webkit-tap-highlight-color: transparent; transition: color 0.14s ease, scale 0.12s ease; }
+.btn-blue::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--c-blue-bg); box-shadow: var(--shadow-btn-blue); transition: background 0.14s ease; z-index: -1; }
 .btn-blue:hover::before { background: var(--c-blue-bg-h); }
 .btn-blue:active { scale: var(--press-scale); color: var(--c-blue-pressed); }
 .btn-blue:active::before { background: var(--c-blue-bg-a); }
 .btn-blue.full { width: 100%; height: 36px; }
 
-.btn-sec { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px;
-  border: none; border-radius: 60px; background: var(--surface); box-shadow: var(--shadow-btn); color: var(--c-text);
-  font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background 0.12s ease, scale 0.12s ease; }
-.btn-sec:hover { background: var(--surface-h); }
-.btn-sec:active { scale: var(--press-scale); }
+/* Secondary: Studio's Copy prompt pill. White on the raised ring in light,
+   a 6% white wash on the dark ring in dark. */
+.btn-sec { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px;
+  border: none; border-radius: var(--r-pill); background: var(--c-btn-sec); box-shadow: var(--shadow-control-on); color: var(--c-control-on-text);
+  font: inherit; font-size: 13px; font-weight: 500; line-height: 14px; cursor: pointer; white-space: nowrap;
+  -webkit-tap-highlight-color: transparent; transition: background 0.14s ease, scale 0.12s ease; }
+.btn-sec:hover { background: var(--c-btn-sec-h); }
+.btn-sec:active { scale: var(--press-scale); background: var(--c-btn-sec-a); }
 .btn-sec.sm { height: 28px; padding: 0 12px; font-size: 12.5px; }
 
-/* Icon button: Refine .tl-icon-btn.ghost */
-.ib { width: 28px; height: 28px; flex: none; border: none; border-radius: 8px; display: grid; place-items: center; background: transparent;
-  color: var(--c-text-mut2); cursor: pointer; transition: background 0.12s ease, color 0.12s ease, scale 0.12s ease; }
-.ib:hover { background: var(--c-sec); color: var(--c-text); }
-.ib:active { background: var(--c-sec-a); scale: var(--press-scale); }
-.ib.is-on { background: var(--c-blue-bg); color: var(--c-blue); }
+/* Ghost: Studio's Presets and Reset buttons. Rests one step down on the
+   control ink, reaches full ink on a 4% wash. */
+.btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 32px; padding: 0 12px;
+  border: none; border-radius: 60px; background: transparent; color: var(--c-control-text);
+  font: inherit; font-size: 13px; font-weight: 500; line-height: 16px; cursor: pointer; white-space: nowrap;
+  -webkit-tap-highlight-color: transparent; transition: background 0.14s ease, color 0.14s ease, scale 0.12s ease; }
+.btn-ghost:hover, .btn-ghost[aria-expanded="true"] { background: var(--c-control-bg); color: var(--c-text); }
+.btn-ghost:active { scale: var(--press-scale); }
+.btn-ghost:disabled { background: transparent; opacity: 0.6; cursor: default; scale: 1; }
 
-.chip { height: 26px; padding: 0 10px; border: none; border-radius: 60px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
-  background: var(--c-sec); color: var(--c-text-mut); font: inherit; font-size: 12px; font-weight: 500;
-  transition: background 0.12s ease, color 0.12s ease, scale 0.12s ease; }
-.chip:hover { background: var(--c-sec-h); color: var(--c-text); }
+/* Icon button: round ghost, as the Studio's reset and theme buttons. */
+.ib { width: 28px; height: 28px; flex: none; border: none; border-radius: 60px; display: grid; place-items: center; background: transparent;
+  color: var(--c-control-text); cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: background 0.14s ease, color 0.14s ease, scale 0.12s ease; }
+.ib:hover { background: var(--c-control-bg); color: var(--c-text); }
+.ib:active { background: var(--c-control-bg-h); scale: var(--press-scale); }
+.ib.is-on { background: var(--c-control-on); color: var(--c-control-on-text); box-shadow: var(--shadow-control-on); }
+
+/* Chip: Studio's pill radio tab (.pg-tab). Flat on the 4% wash; the
+   selected one lifts as the raised pill and takes full ink. */
+.chip { height: 32px; padding: 0 12px; border: none; border-radius: var(--r-pill); display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  background: var(--c-control-bg); color: var(--c-control-text); font: inherit; font-size: 13px; font-weight: 500; line-height: 16px; white-space: nowrap;
+  -webkit-tap-highlight-color: transparent; transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, scale 0.12s ease; }
+.chip:hover { color: var(--c-control-text-h); }
 .chip:active { scale: var(--press-scale); }
-.chip[aria-pressed="true"] { background: var(--c-blue-bg); color: var(--c-blue); }
+.chip[aria-pressed="true"], .chip[aria-checked="true"] { background: var(--c-control-on); color: var(--c-control-on-text); box-shadow: var(--shadow-control-on); }
+.chip.sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
 
-/* Fields */
-.r-input { width: 100%; height: 36px; padding: 0 12px; border: none; border-radius: 10px; outline: none; background: var(--c-field-bg);
+/* Fields: filled like the Studio's controls, a neutral ring on focus. */
+.r-input { width: 100%; height: 36px; padding: 0 12px; border: none; border-radius: var(--r-field); outline: none; background: var(--c-control-bg);
   color: var(--c-text); font: inherit; font-size: 13px; font-weight: 500;
-  box-shadow: inset 0 0 0 1px transparent; transition: box-shadow var(--duration-quick) ease; }
-.r-input:focus { box-shadow: inset 0 0 0 1px var(--c-blue), 0 0 0 3px var(--c-blue-bg-h); }
+  box-shadow: inset 0 0 0 1px transparent; transition: background 0.15s ease, box-shadow var(--duration-quick) ease; }
+.r-input:hover { background: var(--c-control-bg-h); }
+.r-input:focus { background: var(--c-control-bg); box-shadow: inset 0 0 0 1px var(--c-focus); }
 .r-input::placeholder { color: var(--c-text-faint); }
 
-kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; background: var(--c-sec);
+kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; background: var(--c-control-bg);
   color: var(--c-text-mut); font: 500 11px/1 var(--font); box-shadow: inset 0 -1px 0 var(--c-hairline2); }
 
-/* Surfaces */
-.r-card { background: var(--surface); border-radius: 14px; box-shadow: var(--panel-shadow); color: var(--c-text); }
+/* 12 error state shake: the field shakes once and wears a red ring that
+   reverts on a hold timer. JS: add .is-error, replay .is-shaking (remove,
+   reflow, add), drop .is-error after --revert-hold. */
+.t-input { will-change: transform; }
+.r-input.is-error, .r-input.is-error:focus { box-shadow: inset 0 0 0 1px var(--c-danger); transition: box-shadow var(--revert-dur) ease-out; }
+.t-input.is-shaking { animation: t-input-shake calc(var(--shake-dur-a) * 2 + var(--shake-dur-b) * 2) linear; }
+@keyframes t-input-shake {
+  0%      { transform: translateX(0);                                 animation-timing-function: var(--shake-ease); }
+  28.57%  { transform: translateX(var(--shake-distance));             animation-timing-function: var(--shake-ease); }
+  57.14%  { transform: translateX(calc(var(--shake-distance) * -1)); animation-timing-function: var(--shake-ease); }
+  78.57%  { transform: translateX(var(--shake-overshoot));            animation-timing-function: var(--shake-ease); }
+  100%    { transform: translateX(0); }
+}
 
-/* Count badge on a trigger: 03 notification badge (slide in, pop the dot). */
-.t-badge { position: absolute; top: -4px; right: -4px; pointer-events: none; will-change: transform; }
+/* Value slider: Studio's .pg-vslider. The label sits on the raised fill,
+   the value at the end, a grab bar hints at the fill's edge. JS sets
+   --v (0..1) from the range input underneath. */
+.r-slider { position: relative; display: flex; align-items: center; height: 32px; border-radius: var(--r-slider);
+  background: var(--c-control-bg); transition: background 0.15s ease; --v: 0.5; }
+.r-slider:hover { background: var(--c-control-bg-h); }
+.r-slider-fill { position: absolute; left: 0; top: 0; bottom: 0; min-width: 32px; width: calc(var(--v) * 100%); border-radius: var(--r-slider);
+  background: var(--c-control-on); box-shadow: var(--shadow-control-on); }
+.r-slider-fill::after { content: ""; position: absolute; right: 8px; top: 6px; bottom: 6px; width: 2px; border-radius: 2px;
+  background: var(--c-grab); opacity: 0; transition: opacity 0.15s ease; }
+.r-slider:hover .r-slider-fill::after { opacity: 0.6; }
+.r-slider:active .r-slider-fill::after { opacity: 1; }
+.r-slider-label, .r-slider-value { position: relative; z-index: 1; font-size: 13px; font-weight: 500; line-height: 14px;
+  color: var(--c-control-on-text); white-space: nowrap; pointer-events: none; }
+.r-slider-label { flex: 1; min-width: 0; padding-left: 12px; overflow: hidden; text-overflow: ellipsis; }
+.r-slider-value { padding: 0 12px 0 8px; font-variant-numeric: tabular-nums; }
+.r-slider input[type="range"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.r-slider:has(input:focus-visible) { outline: 2px solid var(--c-text-mut); outline-offset: 2px; }
+
+/* Color swatch: a disc on a hairline ring; the picked one gets a halo. */
+.r-swatch { width: 26px; height: 26px; flex: none; border: none; padding: 0; border-radius: 50%; cursor: pointer; background: var(--c);
+  box-shadow: inset 0 0 0 1px var(--c-swatch-ring); transition: transform var(--duration-fast) var(--ease-bounce), box-shadow var(--duration-quick) ease; }
+.r-swatch:hover { transform: scale(1.1); }
+.r-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--c); }
+
+/* Panel type and rules: Studio's group title, label and full-bleed hairline. */
+.r-title { margin: 0; font-size: 13px; font-weight: 500; line-height: 14px; color: var(--c-text); }
+.r-label { margin: 0; font-size: 13px; font-weight: 400; line-height: 14px; color: var(--c-label); }
+.r-rule { height: 1px; border: 0; margin: 0; background: var(--c-line); }
+
+/* Surfaces: the Studio panel (16px, hairline ring), the inner well the
+   stage and code sit in (12px), and the menu (12px, 6px inset). */
+.r-card { background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--panel-shadow); color: var(--c-text); }
+.r-well { background: var(--c-well); border-radius: var(--r-well); }
+.r-menu { box-sizing: border-box; width: 240px; padding: 6px; border-radius: 12px; background: var(--menu-bg); box-shadow: var(--menu-shadow); color: var(--c-text); }
+.r-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: none; border-radius: 8px;
+  background: transparent; color: var(--c-text); font: inherit; font-size: 13px; font-weight: 400; line-height: 16px; text-align: left;
+  text-decoration: none; cursor: pointer; transition: background 0.1s ease; }
+.r-menu-item:hover { background: var(--c-ghost-h); }
+.r-menu-item:active { background: var(--c-ghost-a); }
+.r-menu-sep { height: 1px; margin: 6px 0; background: var(--c-line); }
+
+/* Count badge on a trigger: 03 notification badge (slide in, pop the dot).
+   Look matches the transitions.dev badge: 20px red gradient disc, anchored top -6px / right -8px. */
+.t-badge { position: absolute; top: -6px; right: -8px; pointer-events: none; will-change: transform; }
 .t-badge[data-open="true"] { animation: t-badge-slide-in var(--badge-slide-dur) var(--badge-slide-ease); }
 @keyframes t-badge-slide-in { from { transform: translate(var(--badge-offset-x), var(--badge-offset-y)); } to { transform: translate(0, 0); } }
-.t-badge-dot { display: block; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px;
-  background: var(--c-danger); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 17px; text-align: center;
-  font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--surface);
+.t-badge-dot { display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  background-image: linear-gradient(-51.52deg, rgb(238, 41, 51) 13.929%, rgb(236, 2, 72) 112.7%);
+  color: #fff; font-size: 11.744px; font-weight: 500; line-height: 1; letter-spacing: -0.1174px; font-variant-numeric: tabular-nums;
+  box-shadow: 0 0.338px 1.351px 0 rgba(0, 0, 0, 0.17), 0 0.676px 2.703px 0 rgba(0, 0, 0, 0.04), inset 0 -0.338px 0 0 rgba(0, 0, 0, 0.16);
   transform-origin: center; transform: scale(1); opacity: 1; filter: blur(0);
   transition: transform var(--badge-pop-dur) var(--badge-pop-ease), opacity var(--badge-fade-dur) var(--badge-pop-ease), filter var(--badge-pop-dur) var(--badge-pop-ease);
   will-change: transform, opacity, filter; }
 .t-badge[data-open="false"] .t-badge-dot { transform: scale(0); opacity: 0; filter: blur(var(--badge-blur));
   transition: transform var(--badge-pop-close-dur) var(--badge-close-ease), opacity var(--badge-fade-close-dur) var(--badge-close-ease), filter var(--badge-pop-close-dur) var(--badge-close-ease); }
+@media (prefers-reduced-motion: reduce) { .t-badge, .t-badge-dot { animation: none !important; transition: none !important; } }
+
+/* 05 menu dropdown */
+  --dropdown-open-dur: 250ms; --dropdown-close-dur: 150ms;
+  --dropdown-pre-scale: 0.97; --dropdown-closing-scale: 0.99; --dropdown-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* 07 panel reveal, Refine side-panel variant (per-phase distance) */
+  --panel-open-dur: 400ms; --panel-close-dur: 350ms;
+  --panel-open-distance: 100px; --panel-close-distance: 10px;
+  --panel-blur: 2px; --panel-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* 11 avatar group hover */
+  --avatar-lift: -4px; --avatar-dur: 320ms; --avatar-scale: 1.05; --avatar-falloff: 0.45;
+  --avatar-ease-in: cubic-bezier(0.22, 1, 0.36, 1); --avatar-ease-out: cubic-bezier(0.34, 3.85, 0.64, 1);
+  /* 15 shimmer text */
+  --shimmer-dur: 2000ms; --shimmer-base: #7c7c7c; --shimmer-highlight: #0d0d0d; --shimmer-band: 400%; --shimmer-ease: linear;
+  /* 16 tabs sliding (Refine tab strip colors) */
+  --tabs-dur: 250ms; --tabs-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* 17 tooltip */
+  --tt-in-dur: 150ms; --tt-out-dur: 50ms; --tt-scale: 0.98; --tt-delay: 80ms;
+  --tt-in-ease: ease-out; --tt-out-ease: ease-out; --tt-move-dur: 160ms; --tt-move-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* 18 texts reveal */
+  --stagger-dur: 500ms; --stagger-distance: 12px; --stagger-stagger: 40ms; --stagger-blur: 3px;
+  --stagger-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* 21 accordion (chevron flip) */
+  --acc-chevron: 250ms; --acc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* 22 toast */
+  --toast-open: 350ms; --toast-close: 250ms; --toast-distance: 16px; --toast-blur: 2px; --toast-scale: 0.97;
+  --toast-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* 27 toggle (travel matches the 34×20 switch) */
+  /* 12 error state shake */
+  --shake-distance: 6px; --shake-overshoot: 4px; --shake-dur-a: 80ms; --shake-dur-b: 60ms;
+  --shake-ease: cubic-bezier(0.22, 1, 0.36, 1); --revert-hold: 3000ms; --revert-dur: 280ms;
+  --toggle-dur: 350ms; --toggle-travel: 14px; --toggle-ov1: 1px; --toggle-ov2: 0px; --toggle-track: 0ms;
+  --toggle-ease: cubic-bezier(0.34, 1.35, 0.64, 1);
+  /* 32 banner stacking */
+  --stack-open: 350ms; --stack-close: 250ms; --stack-rise: 60px; --stack-blur: 2px; --stack-scale: 0.97;
+  --stack-peek: 12px; --stack-spread-gap: 8px; --stack-depth-scale: 0.06; --stack-depth-fade: 0.4;
+  --stack-depth1-blur: 1px; --stack-depth2-blur: 2px; --stack-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* (Pro) spinner to check morph */
+  --check-spin-dur: 900ms; --check-pop-dur: 350ms; --check-pop-ease: cubic-bezier(0.34, 1.96, 0.94, 1);
+  --check-fill-dur: 350ms; --check-fill-ease: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --check-draw-dur: 600ms; --check-draw-delay: 80ms; --check-draw-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --check-hold: 2000ms; --check-revert-dur: 250ms; --check-revert-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --check-hop: 3px; --check-up-dur: 250ms; --check-up-ease: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --check-down-dur: 300ms; --check-down-ease: cubic-bezier(0.14, 2.56, 0.94, 1);
+  --check-pop-scale: 1.09; --check-blur: 0.5px; --check-ring-w: 2.5px; --check-mark-w: 2; --check-green: #35ba00;
+  --check-arc: #7a7a7a; --check-track: rgba(0,0,0,0.1);
+  /* (Pro) smoky dissolve */
+  --smoky-dur: 550ms; --smoky-gravity: 150; --smoky-warp: 30; --smoky-warp-dur: 2000ms;
+  --smoky-warp-ease: cubic-bezier(0.22, 1, 0.36, 1); --smoky-blur: 12px; --smoky-blur-ease: ease-in;
+  --smoky-gravity-ease: ease-in; --smoky-dissolve-ease: ease-out; --smoky-sway: 0px; --smoky-spin: 3deg;
+  --smoky-churn: 30; --smoky-spread: 0;
+}
+
+/* Dark: the Studio's html[data-theme="dark"] values, following the system. */
+@media (prefers-color-scheme: dark) {
+  :root, :host {
+    --c-text: #fbfbfb; --c-text-strong: #fbfbfb; --c-text-mut: #979797;
+    --c-text-mut2: #b1b1b1; --c-text-faint: #8f8f8f; --c-count: #8f8f8f; --c-label: #979797;
+    --c-blue: #7db4ff; --c-blue-pressed: #9cc6ff; --c-blue-bg: rgba(0,113,252,0.18);
+    --c-blue-bg-h: rgba(0,113,252,0.26); --c-blue-bg-a: rgba(0,113,252,0.32); --c-blue-ring: rgba(85,207,255,0.06);
+    --c-sec: rgba(255,255,255,0.04); --c-sec-h: rgba(255,255,255,0.08); --c-sec-a: rgba(255,255,255,0.12);
+    --c-ghost-h: rgba(255,255,255,0.04); --c-ghost-a: rgba(255,255,255,0.06);
+    --c-field-bg: rgba(255,255,255,0.04); --c-fill: rgba(255,255,255,0.08); --c-fill-a: rgba(255,255,255,0.12);
+    --c-track: rgba(255,255,255,0.08); --c-track-h: rgba(255,255,255,0.12); --c-thumb: #767676;
+    --c-line: rgba(255,255,255,0.04); --c-hairline: rgba(255,255,255,0.04); --c-hairline2: rgba(255,255,255,0.06);
+    --c-focus: #a5a5a5;
+    --c-control-bg: rgba(255,255,255,0.04); --c-control-bg-h: rgba(255,255,255,0.08);
+    --c-control-text: #b1b1b1; --c-control-text-h: #e0e0e0;
+    --c-control-on: rgba(255,255,255,0.08); --c-control-on-text: #fbfbfb;
+    --c-grab: #767676; --c-swatch-ring: rgba(255,255,255,0.14);
+    --c-tabs-bg: transparent; --c-tabs-pill: rgba(255,255,255,0.12);
+    --c-tabs-text: #979797; --c-tabs-text-h: #fbfbfb; --c-tabs-text-on: #fbfbfb;
+    --c-btn-sec: rgba(255,255,255,0.06); --c-btn-sec-h: rgba(255,255,255,0.1); --c-btn-sec-a: rgba(255,255,255,0.12);
+    --surface: #1b1b1b; --surface-h: #222222; --page-bg: #070707;
+    --menu-bg: #202020; --c-well: #111111;
+    --tt-bg: #181818; --tt-fg: #e3e3e3;
+    --ring: inset 0 0 0 1px rgba(255,255,255,0.04), inset 0 1px 0 0 rgba(255,255,255,0.06);
+    --drop: 0 1px 1px 0 rgba(0,0,0,0.24);
+    --drop-btn: 0 1px 1px 0 rgba(0,0,0,0.24);
+    --shadow-btn: 0 1px 1px 0 rgba(0,0,0,0.24), inset 0 0 0 1px rgba(255,255,255,0.04), inset 0 1px 0 0 rgba(255,255,255,0.06);
+    --shadow-btn-blue: 0 1px 1px 0 rgba(0,0,0,0.24), inset 0 0 0 1px rgba(125,180,255,0.14), inset 0 1px 0 0 rgba(255,255,255,0.06);
+    --shadow-btn-inset: inset 0 0 0 1px rgba(255,255,255,0.04), inset 0 1px 0 0 rgba(255,255,255,0.06);
+    --shadow-tabs-pill: 0 1px 1px 0 rgba(0,0,0,0.12), inset 0 1px 0 0 rgba(255,255,255,0.06);
+    --menu-shadow: 0 0 0 1px rgba(0,0,0,0.06), 0 2px 6px rgba(0,0,0,0.05), 0 4px 42px rgba(0,0,0,0.24),
+      inset 0 0 0 1px rgba(255,255,255,0.04), inset 0 1px 0 0 rgba(255,255,255,0.03);
+    --panel-shadow: 0 2px 6px 0 rgba(0,0,0,0.05), 0 4px 42px 0 rgba(0,0,0,0.24), inset 0 0 0 1px rgba(255,255,255,0.04), inset 0 1px 0 0 rgba(255,255,255,0.02);
+    --tt-shadow: 0 1px 16px 0 rgba(0,0,0,0.4), inset 0 1px 0 0 rgba(255,255,255,0.04), inset 0 0 0 1px rgba(0,0,0,0.06),
+      inset 0 -1px 0 0 rgba(0,0,0,0.06), inset 0 0 0 1px rgba(196,196,196,0.08);
+    --card-shadow: 0 0 0 1px rgba(255,255,255,0.06), 0 1px 2px rgba(0,0,0,0.4), 0 8px 24px rgba(0,0,0,0.5);
+    --shimmer-base: #7a7a7a; --shimmer-highlight: #ffffff;
+    --check-arc: #bdbdbd; --check-track: rgba(255,255,255,0.14);
+  }
+}
+
+/* ═════════════════════════════ components ═════════════════════════════ */
+
+/* Buttons. Studio pills: 32px, fully round, colors change over 0.14s,
+   press scales to 0.96. */
+/* Primary: the Studio's blue Pro wash with a soft ring and lift (--shadow-btn-blue), blue ink. */
+.btn-blue { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; padding: 0 12px; border: none; border-radius: var(--r-pill); background: transparent; color: var(--c-blue);
+  font: inherit; font-size: 13px; font-weight: 500; line-height: 14px; cursor: pointer; white-space: nowrap;
+  -webkit-tap-highlight-color: transparent; transition: color 0.14s ease, scale 0.12s ease; }
+.btn-blue::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--c-blue-bg); box-shadow: var(--shadow-btn-blue); transition: background 0.14s ease; z-index: -1; }
+.btn-blue:hover::before { background: var(--c-blue-bg-h); }
+.btn-blue:active { scale: var(--press-scale); color: var(--c-blue-pressed); }
+.btn-blue:active::before { background: var(--c-blue-bg-a); }
+.btn-blue.full { width: 100%; height: 36px; }
+
+/* Secondary: Studio's Copy prompt pill. White on the raised ring in light,
+   a 6% white wash on the dark ring in dark. */
+.btn-sec { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px;
+  border: none; border-radius: var(--r-pill); background: var(--c-btn-sec); box-shadow: var(--shadow-control-on); color: var(--c-control-on-text);
+  font: inherit; font-size: 13px; font-weight: 500; line-height: 14px; cursor: pointer; white-space: nowrap;
+  -webkit-tap-highlight-color: transparent; transition: background 0.14s ease, scale 0.12s ease; }
+.btn-sec:hover { background: var(--c-btn-sec-h); }
+.btn-sec:active { scale: var(--press-scale); background: var(--c-btn-sec-a); }
+.btn-sec.sm { height: 28px; padding: 0 12px; font-size: 12.5px; }
+
+/* Ghost: Studio's Presets and Reset buttons. Rests one step down on the
+   control ink, reaches full ink on a 4% wash. */
+.btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 32px; padding: 0 12px;
+  border: none; border-radius: 60px; background: transparent; color: var(--c-control-text);
+  font: inherit; font-size: 13px; font-weight: 500; line-height: 16px; cursor: pointer; white-space: nowrap;
+  -webkit-tap-highlight-color: transparent; transition: background 0.14s ease, color 0.14s ease, scale 0.12s ease; }
+.btn-ghost:hover, .btn-ghost[aria-expanded="true"] { background: var(--c-control-bg); color: var(--c-text); }
+.btn-ghost:active { scale: var(--press-scale); }
+.btn-ghost:disabled { background: transparent; opacity: 0.6; cursor: default; scale: 1; }
+
+/* Icon button: round ghost, as the Studio's reset and theme buttons. */
+.ib { width: 28px; height: 28px; flex: none; border: none; border-radius: 60px; display: grid; place-items: center; background: transparent;
+  color: var(--c-control-text); cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: background 0.14s ease, color 0.14s ease, scale 0.12s ease; }
+.ib:hover { background: var(--c-control-bg); color: var(--c-text); }
+.ib:active { background: var(--c-control-bg-h); scale: var(--press-scale); }
+.ib.is-on { background: var(--c-control-on); color: var(--c-control-on-text); box-shadow: var(--shadow-control-on); }
+
+/* Chip: Studio's pill radio tab (.pg-tab). Flat on the 4% wash; the
+   selected one lifts as the raised pill and takes full ink. */
+.chip { height: 32px; padding: 0 12px; border: none; border-radius: var(--r-pill); display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  background: var(--c-control-bg); color: var(--c-control-text); font: inherit; font-size: 13px; font-weight: 500; line-height: 16px; white-space: nowrap;
+  -webkit-tap-highlight-color: transparent; transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, scale 0.12s ease; }
+.chip:hover { color: var(--c-control-text-h); }
+.chip:active { scale: var(--press-scale); }
+.chip[aria-pressed="true"], .chip[aria-checked="true"] { background: var(--c-control-on); color: var(--c-control-on-text); box-shadow: var(--shadow-control-on); }
+.chip.sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+
+/* Fields: filled like the Studio's controls, a neutral ring on focus. */
+.r-input { width: 100%; height: 36px; padding: 0 12px; border: none; border-radius: var(--r-field); outline: none; background: var(--c-control-bg);
+  color: var(--c-text); font: inherit; font-size: 13px; font-weight: 500;
+  box-shadow: inset 0 0 0 1px transparent; transition: background 0.15s ease, box-shadow var(--duration-quick) ease; }
+.r-input:hover { background: var(--c-control-bg-h); }
+.r-input:focus { background: var(--c-control-bg); box-shadow: inset 0 0 0 1px var(--c-focus); }
+.r-input::placeholder { color: var(--c-text-faint); }
+
+kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; background: var(--c-control-bg);
+  color: var(--c-text-mut); font: 500 11px/1 var(--font); box-shadow: inset 0 -1px 0 var(--c-hairline2); }
+
+/* 12 error state shake: the field shakes once and wears a red ring that
+   reverts on a hold timer. JS: add .is-error, replay .is-shaking (remove,
+   reflow, add), drop .is-error after --revert-hold. */
+.t-input { will-change: transform; }
+.r-input.is-error, .r-input.is-error:focus { box-shadow: inset 0 0 0 1px var(--c-danger); transition: box-shadow var(--revert-dur) ease-out; }
+.t-input.is-shaking { animation: t-input-shake calc(var(--shake-dur-a) * 2 + var(--shake-dur-b) * 2) linear; }
+@keyframes t-input-shake {
+  0%      { transform: translateX(0);                                 animation-timing-function: var(--shake-ease); }
+  28.57%  { transform: translateX(var(--shake-distance));             animation-timing-function: var(--shake-ease); }
+  57.14%  { transform: translateX(calc(var(--shake-distance) * -1)); animation-timing-function: var(--shake-ease); }
+  78.57%  { transform: translateX(var(--shake-overshoot));            animation-timing-function: var(--shake-ease); }
+  100%    { transform: translateX(0); }
+}
+
+/* Value slider: Studio's .pg-vslider. The label sits on the raised fill,
+   the value at the end, a grab bar hints at the fill's edge. JS sets
+   --v (0..1) from the range input underneath. */
+.r-slider { position: relative; display: flex; align-items: center; height: 32px; border-radius: var(--r-slider);
+  background: var(--c-control-bg); transition: background 0.15s ease; --v: 0.5; }
+.r-slider:hover { background: var(--c-control-bg-h); }
+.r-slider-fill { position: absolute; left: 0; top: 0; bottom: 0; min-width: 32px; width: calc(var(--v) * 100%); border-radius: var(--r-slider);
+  background: var(--c-control-on); box-shadow: var(--shadow-control-on); }
+.r-slider-fill::after { content: ""; position: absolute; right: 8px; top: 6px; bottom: 6px; width: 2px; border-radius: 2px;
+  background: var(--c-grab); opacity: 0; transition: opacity 0.15s ease; }
+.r-slider:hover .r-slider-fill::after { opacity: 0.6; }
+.r-slider:active .r-slider-fill::after { opacity: 1; }
+.r-slider-label, .r-slider-value { position: relative; z-index: 1; font-size: 13px; font-weight: 500; line-height: 14px;
+  color: var(--c-control-on-text); white-space: nowrap; pointer-events: none; }
+.r-slider-label { flex: 1; min-width: 0; padding-left: 12px; overflow: hidden; text-overflow: ellipsis; }
+.r-slider-value { padding: 0 12px 0 8px; font-variant-numeric: tabular-nums; }
+.r-slider input[type="range"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.r-slider:has(input:focus-visible) { outline: 2px solid var(--c-text-mut); outline-offset: 2px; }
+
+/* Color swatch: a disc on a hairline ring; the picked one gets a halo. */
+.r-swatch { width: 26px; height: 26px; flex: none; border: none; padding: 0; border-radius: 50%; cursor: pointer; background: var(--c);
+  box-shadow: inset 0 0 0 1px var(--c-swatch-ring); transition: transform var(--duration-fast) var(--ease-bounce), box-shadow var(--duration-quick) ease; }
+.r-swatch:hover { transform: scale(1.1); }
+.r-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--c); }
+
+/* Panel type and rules: Studio's group title, label and full-bleed hairline. */
+.r-title { margin: 0; font-size: 13px; font-weight: 500; line-height: 14px; color: var(--c-text); }
+.r-label { margin: 0; font-size: 13px; font-weight: 400; line-height: 14px; color: var(--c-label); }
+.r-rule { height: 1px; border: 0; margin: 0; background: var(--c-line); }
+
+/* Surfaces: the Studio panel (16px, hairline ring), the inner well the
+   stage and code sit in (12px), and the menu (12px, 6px inset). */
+.r-card { background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--panel-shadow); color: var(--c-text); }
+.r-well { background: var(--c-well); border-radius: var(--r-well); }
+.r-menu { box-sizing: border-box; width: 240px; padding: 6px; border-radius: 12px; background: var(--menu-bg); box-shadow: var(--menu-shadow); color: var(--c-text); }
+.r-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: none; border-radius: 8px;
+  background: transparent; color: var(--c-text); font: inherit; font-size: 13px; font-weight: 400; line-height: 16px; text-align: left;
+  text-decoration: none; cursor: pointer; transition: background 0.1s ease; }
+.r-menu-item:hover { background: var(--c-ghost-h); }
+.r-menu-item:active { background: var(--c-ghost-a); }
+.r-menu-sep { height: 1px; margin: 6px 0; background: var(--c-line); }
 
 /* 05 menu dropdown: grows from its trigger, softer scale on the way out.
    JS: open = .is-open; close = swap to .is-closing, drop it after --dropdown-close-dur. */
@@ -240,23 +571,26 @@ kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; 
   transition: transform var(--panel-open-dur) var(--panel-ease), opacity var(--panel-open-dur) var(--panel-ease),
     filter var(--panel-open-dur) var(--panel-ease), visibility 0s; }
 
-/* 16 tabs sliding, Refine tab strip look. The pill rides under the selected
-   tab: --i is the selected index, --n the tab count (equal-width tabs). */
-.t-tabs { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px;
-  border-radius: 10px; background: var(--c-field-bg); --i: 0; --n: 2; }
-.t-tab { position: relative; z-index: 1; appearance: none; border: 0; background: transparent; height: 28px; padding: 0 8px; border-radius: 8px;
-  font: inherit; font-size: 12.5px; font-weight: 500; line-height: 14px; color: var(--c-text-mut); cursor: pointer; white-space: nowrap;
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: color var(--tabs-dur) var(--tabs-ease); }
-.t-tab:not([aria-selected="true"]):not([aria-checked="true"]):hover, .t-tab[aria-selected="true"], .t-tab[aria-checked="true"] { color: var(--c-text); }
-.t-tabs-pill { position: absolute; z-index: 0; top: 2px; bottom: 2px; left: 2px; pointer-events: none; border-radius: 8px;
-  width: calc((100% - 4px - (var(--n) - 1) * 2px) / var(--n)); transform: translateX(calc(var(--i) * (100% + 2px)));
-  background: var(--surface); box-shadow: var(--shadow-btn);
+/* 16 tabs sliding, Studio segmented look (Manual controls / Agent): no
+   track, 32px pill tabs 4px apart, the raised pill rides under the
+   selected one. --i is the selected index, --n the tab count (equal-width tabs). */
+.t-tabs { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 0;
+  border-radius: var(--r-pill); background: var(--c-tabs-bg); --i: 0; --n: 2; }
+.t-tab { position: relative; z-index: 1; appearance: none; border: 0; background: transparent; height: 32px; padding: 0 12px; border-radius: var(--r-pill);
+  font: inherit; font-size: 13px; font-weight: 500; line-height: 16px; color: var(--c-tabs-text); cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; -webkit-tap-highlight-color: transparent;
+  transition: color var(--tabs-dur) var(--tabs-ease); }
+.t-tab:not([aria-selected="true"]):not([aria-checked="true"]):hover { color: var(--c-tabs-text-h); }
+.t-tab[aria-selected="true"], .t-tab[aria-checked="true"] { color: var(--c-tabs-text-on); }
+.t-tabs-pill { position: absolute; z-index: 0; top: 0; bottom: 0; left: 0; pointer-events: none; border-radius: var(--r-pill);
+  width: calc((100% - (var(--n) - 1) * 4px) / var(--n)); transform: translateX(calc(var(--i) * (100% + 4px)));
+  background: var(--c-tabs-pill); box-shadow: var(--shadow-tabs-pill);
   transition: transform var(--tabs-dur) var(--tabs-ease), width var(--tabs-dur) var(--tabs-ease); will-change: transform; }
 
 /* 27 toggle: thumb travels with a double-bounce overshoot. JS adds .is-init
    only on a user flip, so a re-render at rest never replays it. */
 .t-toggle { position: relative; flex: none; width: 34px; height: 20px; border: none; border-radius: 20px; padding: 0; cursor: pointer;
-  background: var(--c-track-h); transition: background var(--toggle-track) var(--toggle-ease); }
+  background: var(--c-track-h); transition: background var(--toggle-track) var(--toggle-ease); -webkit-tap-highlight-color: transparent; }
 .t-toggle[data-on="true"] { background: var(--c-success); }
 .t-toggle:disabled { opacity: 0.45; cursor: default; }
 .t-toggle-thumb { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
@@ -270,10 +604,11 @@ kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; 
   80% { translate: var(--toggle-ov2) 0; } 100% { translate: 0 0; } }
 
 /* 17 tooltip: delayed fade + scale in, instant out, travels between triggers.
+   Surface: the Studio's copy tooltip (white / #181818 on its ring).
    JS writes --tt-x/--tt-y and the width; it snaps them while hidden. */
 .t-tt { position: fixed; left: 0; top: 0; z-index: 3; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; overflow: hidden;
   translate: var(--tt-x, 0px) var(--tt-y, 0px); scale: var(--tt-scale); transform-origin: 50% 100%;
-  padding: 6px 10px 7px; border-radius: 10px; background: var(--tt-bg); color: var(--tt-fg); box-shadow: var(--menu-shadow);
+  padding: 7px 12px 8px; border-radius: 12px; background: var(--tt-bg); color: var(--tt-fg); box-shadow: var(--tt-shadow);
   font-size: 12px; line-height: 15px; white-space: nowrap; text-align: center; opacity: 0; pointer-events: none;
   transition: opacity var(--tt-out-dur) var(--tt-out-ease), scale var(--tt-out-dur) var(--tt-out-ease),
     translate var(--tt-move-dur) var(--tt-move-ease), width var(--tt-move-dur) var(--tt-move-ease); }
@@ -305,10 +640,10 @@ kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; 
 .t-stack-banner.is-closing { opacity: 0; filter: blur(var(--toast-blur));
   transform: translateY(var(--toast-distance)) scale(var(--toast-scale));
   transition: transform var(--toast-close) var(--toast-ease), opacity var(--toast-close) var(--toast-ease), filter var(--toast-close) var(--toast-ease); }
-/* Toast surface: Refine .tl-toast */
-.r-toast { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px 0 10px; border-radius: 60px;
-  background: var(--surface); color: var(--c-text-strong); font-size: 13px; font-weight: 400; line-height: 14px; white-space: nowrap;
-  box-shadow: var(--panel-shadow); }
+/* Toast surface: Refine .tl-toast on the Studio menu surface */
+.r-toast { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 12px; border-radius: 60px;
+  background: var(--menu-bg); color: var(--c-text-strong); font-size: 13px; font-weight: 400; line-height: 14px; white-space: nowrap;
+  box-shadow: var(--menu-shadow); }
 
 /* 15 shimmer text: a highlight band sweeps across muted text. */
 .t-shimmer { position: relative; display: inline-block; color: var(--shimmer-base); }
@@ -370,10 +705,11 @@ kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; 
   .t-dropdown, .t-panel-slide, .t-tabs-pill, .t-tab, .t-tt, .t-stack-banner, .t-badge, .t-badge-dot { transition: none !important; animation: none !important; }
   .t-stack-banner { transform: none !important; filter: none !important; }
   .t-toggle-thumb, .t-shimmer::before, .t-reveal, .t-swap-in { animation: none !important; }
+  .t-input { animation: none !important; transform: none !important; }
   .t-check-arc { animation: none !important; }
   .t-check-blur-wrap, .t-check-blur-wrap.is-crossing { filter: none !important; transition: none !important; }
   .t-check-ring, .t-check-arc, .t-check-fill { transition: none !important; }
   .t-check-badge, .t-check-mark { transition: none !important; animation: none !important; }
   .t-check-badge[data-state="done"] .t-check-mark { stroke-dashoffset: 0; }
-  .btn-blue, .btn-sec, .ib, .chip, .r-input { transition: none !important; }
+  .btn-blue, .btn-sec, .btn-ghost, .ib, .chip, .r-input, .r-slider, .r-slider-fill::after, .r-swatch, .r-menu-item { transition: none !important; }
 }

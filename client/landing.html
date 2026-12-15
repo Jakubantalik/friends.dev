@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Friends.dev</title>
 <!-- Refine design system, served by the local helper (client/design/refine.css). -->
-<link rel="stylesheet" href="/design/refine.css" />
+<link rel="stylesheet" href="/__friends/design/refine.css" />
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; background: var(--page-bg); color: var(--c-text);
@@ -14,13 +14,13 @@
   /* sections arrive with transitions.dev 18 texts reveal (.t-reveal, staggered) */
   main { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 16px; }
   header { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
-  .logo { width: 36px; height: 36px; position: relative; }
-  .logo svg { position: absolute; width: 18px; height: 18px; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.2)); }
-  .logo svg path { stroke: #fff; stroke-width: 1.5; stroke-linejoin: round; }
+  .logo { width: 36px; height: 36px; display: grid; place-items: center; color: var(--c-text); }
+  .logo svg { width: 32px; height: 32px; display: block; }
   h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.3px; }
   .room { font-size: 13px; color: var(--c-text-mut); display: flex; align-items: center; gap: 6px; }
+  .room b { color: var(--c-text); font-weight: 500; }
   .live { width: 7px; height: 7px; border-radius: 50%; background: var(--c-success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-success) 18%, transparent); }
-  section { background: var(--surface); border-radius: 14px; box-shadow: var(--panel-shadow); padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+  section { background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--panel-shadow); padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
   h2 { margin: 0; font-size: 13px; font-weight: 600; }
   p { margin: 0; color: var(--c-text-mut); font-size: 13px; }
   .step { display: flex; gap: 12px; }
@@ -31,12 +31,17 @@
   code { flex: 1; min-width: 0; padding: 9px 11px; border-radius: 8px; background: var(--c-field-bg);
     font: 400 12px/16px var(--font-mono); white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
   .btn-blue { padding: 0 14px; text-decoration: none; }
+  .open-app { display: inline-flex; align-items: center; height: 36px; font-weight: 500; }
   .people { display: flex; flex-direction: column; gap: 2px; }
   .person { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 13px; }
   .person .av { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 10.5px; font-weight: 600; }
   .person .sub { color: var(--c-text-mut); }
   .empty { color: var(--c-text-faint); font-size: 13px; }
   .bm { cursor: grab; }
+  .opening { align-items: center; text-align: center; padding: 28px 20px; }
+  .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--c-field-bg); border-top-color: var(--c-text-mut); animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
 </style>
 </head>
 <body>
@@ -44,12 +49,11 @@
 <script>
   const CFG = /*__CONFIG__*/null;
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const ARROW = "M3.2 2.4l13.6 6.1c.7.3.6 1.3-.1 1.5l-5.5 1.5c-.3.1-.6.3-.7.7l-1.6 5.4c-.2.7-1.2.8-1.5.1L2.4 3.2c-.3-.6.3-1.1.8-.8z";
-  const logo = ["#ff4d6d", "#0071e2", "#1fb25a"].map((c, i) =>
-    `<svg viewBox="0 0 20 20" style="left:${[0, 14, 6][i]}px;top:${[2, 8, 18][i]}px"><path d="${ARROW}" fill="${c}"/></svg>`).join("");
+  // The Friends.dev mark (a big cursor and a little one), same as the site's.
+  const logo = `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><path d="M8.41374 4.54141C8.98441 3.97074 9.83898 3.79221 10.5912 4.08447L19.4013 7.51051C20.1877 7.81635 20.7047 8.57568 20.7 9.41943C20.6948 10.2635 20.1686 11.0169 19.3783 11.3133L16.329 12.4567L15.1856 15.5059C14.8893 16.2963 14.1358 16.8225 13.2918 16.8276C12.448 16.8324 11.6887 16.3154 11.3828 15.529L7.9568 6.71888C7.66454 5.96665 7.84307 5.11209 8.41374 4.54141Z"/><path d="M3.694 11.9304C4.07134 11.553 4.63656 11.4346 5.13396 11.6277L8.63114 12.9875L9.85165 16.125C9.93157 16.3304 10.031 16.5244 10.1432 16.7082L8.92775 17.1641L8.1722 19.1802C7.97608 19.7026 7.47761 20.0506 6.91963 20.054C6.36192 20.0571 5.85934 19.715 5.65703 19.1953L3.39138 13.3703C3.19822 12.8731 3.31694 12.3077 3.694 11.9304Z"/></g></svg>`;
   const snippet = `<script src="${CFG.helper}/mp.js" defer><\/script>`;
   const bookmarklet = `javascript:(()=>{const s=document.createElement('script');s.src='${CFG.helper}/mp.js';document.documentElement.appendChild(s)})()`;
-  const pro = () => `<a href="${esc(CFG.upgrade)}" target="_blank" rel="noopener" style="color:var(--c-blue)">Pro or Business</a>`;
+  const pro = () => `<a href="${esc(CFG.upgrade)}" target="_blank" rel="noopener" style="color:var(--c-blue)">Lite Cloud</a>`;
   function reachText() {
     const reach = CFG.reach || (CFG.cloud ? "cloud" : "network");
     if (reach === "cloud") return "Cloud room: works from anywhere, and stays open for teammates if you stop.";
@@ -69,43 +73,51 @@
       <div class="logo">${logo}</div>
       <div>
         <h1>Friends.dev</h1>
-        <div class="room"><span class="live"></span>Room ${esc(CFG.viewingRoom || CFG.room)}</div>
+        <div class="room"><span class="live"></span>${CFG.roomName && (!CFG.viewingRoom || CFG.viewingRoom === CFG.room) ? `<b>${esc(CFG.roomName)}</b>&nbsp;·&nbsp;` : ""}Room ${esc(CFG.viewingRoom || CFG.room)}</div>
       </div>
     </header>
     ${CFG.viewingRoom && (CFG.viewingRoom !== CFG.room || !CFG.helper) ? `
     <section>
-      <h2>You're invited</h2>
-      <p>Open a terminal in your copy of the project and run:</p>
+      <h2>You're invited${CFG.roomName && CFG.viewingRoom === CFG.room ? ` to ${esc(CFG.roomName)}` : ""}</h2>
+      <p>Open a terminal in your copy of the project, or in an empty folder to get a copy of the code, and run:</p>
       <div class="row"><code>npx friends.dev join ${esc(inviteHere)}</code>${copyBtn("npx friends.dev join " + inviteHere)}</div>
       <p>Then open your app — your cursor and your agent's cursor show up for everyone.</p>
     </section>` : `
-    <section>
+    ${CFG.hostApp ? `<section>
+      <div class="step"><span class="num">1</span><div>
+        <h2>Open the app</h2>
+        <p>The host's app, live, with everyone's cursors and comments. It opens in your browser through their link; this page is only your helper's status.</p>
+        <div class="row"><a class="btn-blue open-app" href="${esc(CFG.hostApp)}" target="_blank" rel="noopener">Open the app</a></div>
+      </div></div>
+    </section>` : ""}
+    ${CFG.hostApp ? "" : `<section>
       <div class="step"><span class="num">1</span><div>
         <h2>Open your app</h2>
         <p>The overlay is added to your page automatically. If your app has no <b>index.html</b>, paste this into its HTML (dev only):</p>
         <div class="row"><code>${esc(snippet)}</code>${copyBtn(snippet)}</div>
         <p>Or drag this to your bookmarks bar and click it on any localhost page: <a class="btn-blue bm" href="${esc(bookmarklet)}">Friends.dev</a></p>
       </div></div>
-    </section>
-    <section>
+    </section>`}
+    ${CFG.host ? `<section>
       <div class="step"><span class="num">2</span><div>
         <h2>Invite teammates</h2>
-        <p>They run this in their own copy of the project, with their own Claude Code, Codex or Cursor:</p>
+        <p>They run this in their own copy of the project, with their own Claude Code, Codex, Cursor or Grok Build:</p>
         <div class="row"><code>${esc(CFG.joinCmd)}</code>${copyBtn(CFG.joinCmd)}</div>
         <p>${reachText()}</p>
+        <p>To invite by email or rename the room, open the dock on your app.</p>
       </div></div>
-    </section>
+    </section>` : ""}
     <section>
-      <div class="step"><span class="num">3</span><div>
-        <h2>Let agents steer their cursor <span style="font-weight:400;color:var(--c-text-faint)">optional</span></h2>
-        <p>Agent cursors already follow file edits. Add the MCP server so an agent can point at elements, post status and see who's editing what:</p>
-        <div class="row"><code>claude mcp add friends -- npx friends.dev mcp --agent claude</code>${copyBtn("claude mcp add friends -- npx friends.dev mcp --agent claude")}</div>
-        <div class="row"><code>codex mcp add friends -- npx friends.dev mcp --agent codex</code>${copyBtn("codex mcp add friends -- npx friends.dev mcp --agent codex")}</div>
+      <div class="step"><span class="num">${CFG.host ? 3 : 2}</span><div>
+        <h2>Your agent</h2>
+        <p>Set up on first run: Friends.dev asks once, then Claude Code, Codex, Cursor or Grok Build can point at what it's changing and read the room's comments. Said no, or installed an agent since? Set it up by hand:</p>
+        <div class="row"><code>npx friends.dev agent on</code>${copyBtn("npx friends.dev agent on")}</div>
+        <p>Undo any time: <b>npx friends.dev agent off</b></p>
       </div></div>
     </section>
     <section>
       <h2>In the room</h2>
-      <div class="people" id="people"><span class="empty">Nobody yet — open your app.</span></div>
+      <div class="people" id="people"><span class="empty">Nobody yet — open ${CFG.hostApp ? "the" : "your"} app.</span></div>
     </section>`}
   `;
   [...app.children].forEach((el, i) => { el.classList.add("t-reveal"); el.style.setProperty("--d", i); });
@@ -129,11 +141,75 @@
         const line = a ? `${esc(a.who.split("'s ")[1])} · ${esc(a.message || (a.state === "editing" ? "editing " : "") + (a.file || a.state))}` : esc(p.agent || "");
         return `<div class="person"><span class="av" style="background:${/^#[0-9a-f]{6}$/i.test(p.color) ? p.color : "#0071e2"}">${esc(p.name.slice(0, 2).toUpperCase())}</span>
           <span>${esc(p.name)} <span class="sub">${line ? "· " + line : ""}</span></span></div>`;
-      }).join("") : `<span class="empty">Nobody yet — open your app.</span>`;
+      }).join("") : `<span class="empty">Nobody yet — open ${CFG.hostApp ? "the" : "your"} app.</span>`;
     } catch {}
     setTimeout(poll, 2000);
   }
   poll();
+
+  // Someone opening the invite link when the host shares their app: trade the
+  // link's key for access (the helper only ever sees HMAC(key), never the
+  // key), keep the key in this browser for the overlay's "Edit with your
+  // agent" command, and go to the page the host is on.
+  async function openSharedApp() {
+    if (CFG.helper || !CFG.appShared || CFG.viewingRoom !== CFG.room) return;
+    const k = (location.hash.match(/k=([A-Za-z0-9_-]{43})/) || [])[1];
+    if (!k || !window.crypto?.subtle) return;
+    const title = esc(CFG.roomName || "the app");
+    const section = document.createElement("section");
+    section.className = "opening t-reveal";
+    const invited = app.querySelector("section");
+    if (invited) invited.replaceWith(section); else app.appendChild(section);
+    const raw = Uint8Array.from(atob(k.replace(/-/g, "+").replace(/_/g, "/") + "="), (c) => c.charCodeAt(0));
+    const hk = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const tokenFor = async (pw) => {
+      const sig = new Uint8Array(await crypto.subtle.sign("HMAC", hk, new TextEncoder().encode("friends.dev app" + (pw ? "\n" + pw : ""))));
+      return btoa(String.fromCharCode(...sig)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    };
+    const open = async (pw) => {
+      section.innerHTML = `<span class="spin" aria-hidden="true"></span><h2>Opening ${title}…</h2><p>You'll see the host's app live, with everyone's cursors.</p>`;
+      const r = await fetch("/__friends/access", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: await tokenFor(pw) }) });
+      if (r.status === 403 && CFG.password) { askPassword(true); return; }
+      if (!r.ok) throw new Error("denied");
+      const j = await r.json();
+      try { localStorage.setItem("mp:key:" + CFG.room, k); } catch {}
+      // A teammate's helper printed this link (u, n, c): this browser becomes
+      // that person, so they and their agent are one person in the room.
+      try {
+        const h = new URLSearchParams(location.hash.slice(1));
+        const u = h.get("u");
+        if (u && /^[a-z0-9-]{4,40}$/.test(u)) {
+          const saved = JSON.parse(localStorage.getItem("mp:me") || "null") || {};
+          const n = (h.get("n") || "").trim().slice(0, 32);
+          const c = /^[0-9a-f]{6}$/i.test(h.get("c") || "") ? "#" + h.get("c") : saved.color;
+          localStorage.setItem("mp:me", JSON.stringify({ ...saved, id: u, name: n || saved.name, color: c, joined: Boolean(n || saved.joined) }));
+        }
+      } catch {}
+      location.replace(typeof j.path === "string" && j.path.startsWith("/") ? j.path : "/");
+    };
+    // A room with a password: ask for it here (never sent anywhere: it only
+    // changes the token this page works out).
+    function askPassword(wrong) {
+      section.innerHTML = `<h2>${title} has a password</h2><p>${wrong ? "That password didn't work. Try again, or check it with the host." : "Ask the host for it."}</p>
+        <form class="row" id="pw" style="width:100%;max-width:320px">
+          <input id="pw-in" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password"
+            style="flex:1;min-width:0;height:34px;padding:0 11px;border-radius:8px;border:0;background:var(--c-field-bg);color:var(--c-text);font:inherit" />
+          <button class="btn-blue" type="submit"><span>Open</span></button>
+        </form>`;
+      const input = section.querySelector("#pw-in");
+      input.focus();
+      section.querySelector("#pw").addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (input.value) open(input.value).catch(fail);
+      });
+    }
+    const fail = () => {
+      section.innerHTML = `<h2>This link didn't open the app</h2><p>Ask the host for a fresh invite link. It changes each time they restart Friends.dev.</p>`;
+    };
+    if (CFG.password) askPassword(false);
+    else open("").catch(fail);
+  }
+  openSharedApp();
 </script>
 </body>
 </html>

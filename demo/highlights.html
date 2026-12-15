@@ -139,7 +139,7 @@
   <div class="top">
     <div>
       <h1>Agent highlight</h1>
-      <p>09 as it was, and four takes built from it. The new ones use small corner handles like 07, a touch stronger. Same card in every tile, tinted with the owner's cursor color. 15–18 lay a futuristic subpixel screen under 13. Click 13 or 15–18 to tweak.</p>
+      <p>09 as it was, and four takes built from it. The new ones use small corner handles like 07, a touch stronger. Same card in every tile, tinted with the owner's cursor color. 15–18 lay a futuristic subpixel screen under 13; 19–22 keep 16's look and only change how its pattern moves; 23–25 make 19's pulse easier to see with bigger dots, color and flicker. Click 13 or 15–25 to tweak.</p>
     </div>
     <div class="controls">
       <div class="ctl"><span>Target</span>
@@ -216,6 +216,15 @@
     { id: "screen-edge", draw: "screen", screen: "edge", n: "16", from: "13", name: "Screen edge", tweak: true, desc: "Your pick, tuned: the screen glows only in a band just inside the outline, in the owner's color, so the content stays clean." },
     { id: "screen-sweep", draw: "screen", screen: "sweep", n: "17", from: "13", name: "Light sweep", tweak: true, desc: "The screen stays dark until a soft light drifts over it, with a diagonal sweep now and then." },
     { id: "screen-moire", draw: "screen", screen: "moire", n: "18", from: "13", name: "Moiré", tweak: true, desc: "Two subpixel grids, one slowly turning over the other, so real moiré waves ripple across the element." },
+    // 16 exactly (same band, dots and colors); only the way its pattern moves changes.
+    { id: "edge-pulse", draw: "screen", screen: "edge", anim: "pulse", n: "19", from: "16", name: "Pulse", tweak: true, desc: "16 as is, but the whole band slowly brightens and dims, like a calm heartbeat." },
+    { id: "edge-ping", draw: "screen", screen: "edge", anim: "ping", n: "20", from: "16", name: "Ping", tweak: true, desc: "Every few seconds a soft ring of brighter dots runs in from the outline and fades, then the band settles." },
+    { id: "edge-flare", draw: "screen", screen: "edge", anim: "flare", n: "21", from: "16", name: "Flare", tweak: true, desc: "Now and then the brightest bands sharpen and light up while the rest dims, then soften back." },
+    { id: "edge-morph", draw: "screen", screen: "edge", anim: "morph", n: "22", from: "16", name: "Morph", tweak: true, desc: "The same bands, but their shape slowly bends and stretches instead of only drifting." },
+    // 19's pulse, made easier to see: the dots themselves change size, color or blink.
+    { id: "pulse-swell", draw: "screen", screen: "edge", anim: "swell", n: "23", from: "19", name: "Swell", tweak: true, desc: "19, but on each beat the brightest dots grow bigger and bolder, so the bands swell and shrink." },
+    { id: "pulse-hue", draw: "screen", screen: "edge", anim: "hue", n: "24", from: "19", name: "Color beat", tweak: true, desc: "19, but the colors move too: on each beat the bright bands shift hue one way and the dim ones the other." },
+    { id: "pulse-flicker", draw: "screen", screen: "edge", anim: "flicker", n: "25", from: "19", name: "Flicker", tweak: true, desc: "Your pick, tuned: 19's pulse with a light flicker. Now and then a dot blinks bright and bigger, more often at the top of each beat." },
   ];
   const COLORS = ["#e64fd6", "#0071e2", "#1fb25a", "#f2762e", "#7b61ff"];
 
@@ -424,12 +433,12 @@
 
   // 13's settings, as tuned in the panel; the panel edits a copy of these (saved in localStorage).
   const STREAMS = {
-    size: 1.5, gap: 5, alpha: 1, shape: "square", offset: 10, tint: 0.045,
+    size: 1.5, gap: 5, alpha: 1, shape: "square", offset: 10, tint: 0.02,
     shimmer: "flicker", shimmerAmt: 0.6, shimmerSpeed: 1.5,
     flickerRate: 3, flickerChance: 0.39, flickerDepth: 0.6, flickerEdge: "soft",
     handleSize: 5, handleStroke: 1.2, handleDot: 1.4, handleFill: "hollow",
     rate: 14, speed: 290, reach: 0.5, trail: 8, trailGap: 4, headSize: 2.4,
-    trailFlicker: 0.72, trailRate: 0.2, trailChance: 0.19, trailEdge: "soft",
+    trailFlicker: 0.42, trailRate: 0.2, trailChance: 0.47, trailEdge: "soft",
     flashSize: 1.8, flashTime: 0.6,
   };
 
@@ -751,17 +760,31 @@
     },
   };
 
-  // ── 15–18: subpixel screen under 13 ───────────────────────────────────────
+  // ── 15–25: subpixel screen under 13 ───────────────────────────────────────
   // A lattice of tiny R, G and B dots (rows staggered, colors running diagonally, like a display seen up
   // close). Two slow waves at slightly different angles multiply into drifting moiré bands; each color
   // gets its own phase, so bands fringe into color at their edges. Fades out toward the outline.
   const SCREEN = { palette: "spectrum", intensity: 0.9, pitch: 3.5, dot: 1.7, scale: 70, speed: 1, fringe: 0.7, feather: 16, reach: 28, angle: 3, text: "clear" };
+  const EDGE = { palette: "tint", intensity: 0.72, feather: 3, reach: 30 };
   const SCREEN_MODES = {
     field: {},
-    edge: { palette: "tint", intensity: 0.72, feather: 3, reach: 30 },
+    edge: EDGE,
     sweep: { intensity: 1, reach: 55 },
     moire: { intensity: 0.5, pitch: 3, dot: 1.4, fringe: 0.4, angle: 3 },
   };
+  // 19–22: animation on top of 16. amt is how strong, every is the cycle length in seconds.
+  const ANIMS = {
+    pulse: { animAmt: 0.6, animEvery: 2.8 },
+    ping: { animAmt: 0.7, animEvery: 2.6, animWidth: 3 },
+    flare: { animAmt: 0.7, animEvery: 3.2 },
+    morph: { animAmt: 0.7, animEvery: 5 },
+    // 23–25 keep 19's pulse, a bit stronger, and add one thing that happens to each dot
+    swell: { intensity: 0.9, animAmt: 0.7, animEvery: 2.8, animGrow: 1.1 },
+    hue: { intensity: 0.9, animAmt: 0.7, animEvery: 2.8, animHue: 85 },
+    flicker: { intensity: 0.9, animAmt: 0.6, animEvery: 2.8, animFlick: 0.05, animRate: 4, animPop: 1.6 }, // your tuned values
+  };
+  const PULSED = new Set(["pulse", "swell", "hue", "flicker"]);
+  const HUE_STEPS = 9, hueBins = Array.from({ length: HUE_STEPS }, () => []);
   const SPECTRUM = {
     light: [[232, 54, 79], [31, 178, 90], [61, 90, 254]],
     dark: [[255, 77, 109], [61, 220, 132], [91, 124, 255]],
@@ -813,8 +836,25 @@
     const k = sc.intensity * (0.5 + 0.5 * T.work) * T.A2 * (state.theme === "dark" ? 1 : 0.75);
     if (k < 0.005) return;
     const t = T.wt * sc.speed + 3, TAU = Math.PI * 2, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-    const a1 = 0.62 + 0.25 * Math.sin(t * 0.17), a2 = a1 + 0.45 + 0.1 * Math.sin(t * 0.23);
-    const u1 = Math.cos(a1) / sc.scale, v1 = Math.sin(a1) / sc.scale, u2 = Math.cos(a2) / (sc.scale * 1.17), v2 = Math.sin(a2) / (sc.scale * 1.17);
+    // 19–25: one cycle of the animation runs every sc.animEvery seconds of working time, so it stops on Selected
+    const an = T.anim, amt = an ? sc.animAmt : 0, cyc = an ? T.wt / sc.animEvery : 0;
+    const beat = 0.5 - 0.5 * Math.cos(cyc * TAU); // 0, up to 1, back to 0
+    const pulse = PULSED.has(an) ? 1 + amt * 1.6 * (beat - 0.5) : 1;
+    // swell: bright dots grow with the beat; hue: bright and dim dots shift hue apart, drawn in batches of
+    // HUE_STEPS colors; flicker: each dot steps through random states, some lit (brighter, bigger), some off
+    const grow = an === "swell" ? sc.animGrow : 0, H = an === "hue" ? sc.animHue : 0;
+    const fl = an === "flicker" ? sc.animFlick : 0, litShare = fl * (0.06 + 0.2 * beat), offShare = fl * 0.3;
+    const hueDrift = 0.6 * Math.sin(cyc * Math.PI);
+    const flare = an === "flare" ? amt * beat : 0, ex = 1.6 + 2.4 * flare, base = 0.16 * (1 - 0.6 * flare), peak = 0.84 * (1 + 1.2 * flare);
+    // ping: a ring runs from the outline to the band's depth in the first 75% of each cycle, fading as it goes
+    const pq = an === "ping" ? (cyc % 1) / 0.75 : 1, ringD = pq * sc.reach * 1.1, ringA = pq < 1 ? amt * 2.2 * (1 - pq) ** 1.2 : 0;
+    const ringW2 = an === "ping" ? sc.animWidth ** 2 : 1;
+    // morph: the two waves stretch, turn and bend a little, so the bands change shape instead of only drifting
+    const mo = an === "morph" ? amt : 0, mt = cyc * TAU;
+    const a1 = 0.62 + 0.25 * Math.sin(t * 0.17) + 0.35 * mo * Math.sin(mt * 0.61 + 0.4);
+    const a2 = a1 + 0.45 + 0.1 * Math.sin(t * 0.23) + 0.3 * mo * Math.sin(mt * 0.83 + 2.1);
+    const s1 = sc.scale * (1 + 0.22 * mo * Math.sin(mt)), s2 = sc.scale * 1.17 * (1 + 0.22 * mo * Math.sin(mt * 0.73 + 1.9));
+    const u1 = Math.cos(a1) / s1, v1 = Math.sin(a1) / s1, u2 = Math.cos(a2) / s2, v2 = Math.sin(a2) / s2;
     // sweep: a soft light wandering on a slow Lissajous path, plus a diagonal band every few seconds
     const bx = cx + b.w * 0.3 * Math.sin(t * 0.53), by = cy + b.h * 0.28 * Math.sin(t * 0.71 + 1.3), R2 = 2 * sc.reach * sc.reach;
     const diag = (b.w + b.h) * 0.4, swPos = lerp(-diag, diag, (t * 0.3) % 1.5);
@@ -824,6 +864,7 @@
     for (let ch = 0; ch < 3; ch++) {
       const L = lat[ch], ph = (ch - 1) * sc.fringe * 1.3;
       ctx.fillStyle = rgba(cols[ch], 1);
+      if (H) hueBins.forEach((bin) => { bin.length = 0; });
       for (let i = 0; i < L.length; i += 4) {
         const x = L[i], y = L[i + 1], d = L[i + 2];
         let m = (fe > 0 ? Math.min(1, d / fe) : 1) * L[i + 3];
@@ -833,13 +874,34 @@
           m *= Math.max(Math.exp(-(dx * dx + dy * dy) / R2), 0.9 * Math.exp(-(u * u) / 180));
         }
         if (m < 0.02) continue;
-        const rx = x - cx, ry = y - cy;
+        let rx = x - cx, ry = y - cy;
+        if (mo) { const wx = 5 * mo * Math.sin(ry / 17 + mt * 0.9), wy = 5 * mo * Math.sin(rx / 21 - mt * 0.8); rx += wx; ry += wy; }
         const f = 0.5 + 0.5 * Math.sin((rx * u1 + ry * v1) * TAU + t * 1.1 + ph) * Math.cos((rx * u2 + ry * v2) * TAU - t * 0.7 + ph * 0.6);
-        const a = k * m * (mode === "moire" ? 0.35 + 0.65 * f : 0.16 + 0.84 * f ** 1.6);
+        let a = k * m * (mode === "moire" ? 0.35 + 0.65 * f : base + peak * f ** ex) * pulse;
+        if (ringA) { const r = ringA * Math.exp(-((d - ringD) ** 2) / ringW2); a = a * (1 + r) + k * m * 0.3 * r; }
+        let sz = ds;
+        if (grow) { const g = (0.25 + 0.75 * beat) * f * f; sz = ds * (1 + grow * g); a *= 1 + 0.5 * grow * g; }
+        if (fl) {
+          const id = ch * 7919 + i * 0.25, r = hash(id * 0.731 + Math.floor(T.wt * sc.animRate + hash(id) * 50) * 17.17);
+          if (r < litShare) { a = Math.max(a * 2.2, k * m * 0.9); sz = ds * sc.animPop; }
+          else if (r > 1 - offShare) a *= 0.2;
+        }
         if (a < 0.01) continue;
+        if (H) {
+          // bright dots also get brighter and dim ones dimmer on the beat, so the two colors separate
+          const sp = beat * (2 * f - 1), h = clamp(sp * 1.5 + hueDrift, -1, 1);
+          a *= 1 + 0.7 * sp;
+          hueBins[Math.round(((h + 1) / 2) * (HUE_STEPS - 1))].push(x - sz / 2, y - sz / 2, sz, Math.min(1, a));
+          continue;
+        }
         ctx.globalAlpha = Math.min(1, a);
-        ctx.fillRect(x - half, y - half, ds, ds);
+        ctx.fillRect(x - sz / 2, y - sz / 2, sz, sz);
       }
+      if (H) hueBins.forEach((bin, q) => {
+        if (!bin.length) return;
+        ctx.fillStyle = rgba(hueShift(cols[ch], lerp(-H, H, q / (HUE_STEPS - 1))), 1);
+        for (let j = 0; j < bin.length; j += 4) { ctx.globalAlpha = bin[j + 3]; ctx.fillRect(bin[j], bin[j + 1], bin[j + 2], bin[j + 2]); }
+      });
     }
     if (mode === "moire") {
       // the second grid, turning slowly over the first: where their dots line up and where they interleave
@@ -870,7 +932,7 @@
     for (const k in STREAMS) if (k in saved && typeof saved[k] === typeof STREAMS[k]) cfg[k] = saved[k];
     return cfg;
   }
-  const scrKey = (v) => `mp-highlight-${v.n}-screen-v1`;
+  const scrKey = (v) => `mp-highlight-${v.n}-${v.anim ? "anim" : "screen"}-v1`;
   function loadScr(v, defs) {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(scrKey(v)) || "{}"); } catch {}
@@ -878,8 +940,10 @@
     for (const k in defs) if (k in saved && typeof saved[k] === typeof defs[k]) out[k] = saved[k];
     return out;
   }
-  const sharedCfg = loadCfg(); // 13's outline settings, shared by 13 and 15–18
+  const sharedCfg = loadCfg(); // 13's outline settings, shared by 13 and 15–25
   const grid = document.getElementById("grid"), tpl = document.getElementById("tile");
+  // Only tiles on screen are drawn; the screen variants are heavy and there are many of them.
+  const seen = new IntersectionObserver((es) => es.forEach((e) => { e.target.onScreen = e.isIntersecting; }));
   const tiles = VARIANTS.map((v) => {
     const node = tpl.content.firstElementChild.cloneNode(true);
     node.querySelector(".num").textContent = v.n;
@@ -891,7 +955,8 @@
     const tile = { v, node, stage, canvas, ctx: canvas.getContext("2d"), W: 0, H: 0, cache: {} };
     if (v.screen) {
       tile.mode = v.screen;
-      tile.scrDefaults = { ...SCREEN, ...SCREEN_MODES[v.screen] };
+      tile.anim = v.anim;
+      tile.scrDefaults = { ...SCREEN, ...SCREEN_MODES[v.screen], ...(v.anim && ANIMS[v.anim]) };
       tile.scr = loadScr(v, tile.scrDefaults);
     }
     if (v.tweak) {
@@ -906,6 +971,7 @@
         `<span class="tw-chip" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2 4.5h7M13 4.5h1M2 11.5h1M7 11.5h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="11" cy="4.5" r="2" stroke="currentColor" stroke-width="1.5"/><circle cx="5" cy="11.5" r="2" stroke="currentColor" stroke-width="1.5"/></svg>Tweak</span>`);
     }
     new ResizeObserver(() => measure(tile)).observe(stage);
+    seen.observe(stage);
     return tile;
   });
 
@@ -996,12 +1062,22 @@
   const shimmerOn = (c) => c.shimmer !== "off";
   const hollow = (c) => c.handleFill === "hollow";
   const isFlicker = (c) => c.shimmer === "flicker", notFlicker = (c) => !isFlicker(c);
+  const hasAnim = (c, t) => !!t.anim;
   const perSec = (v) => `${v < 10 ? +v.toFixed(2) : Math.round(v)} / s`;
   // Log sliders (rates): the input runs 0..1000 and maps onto min..max on a log scale, so slow rates get room.
   const nice = (v) => (v < 1 ? Math.round(v * 20) / 20 : v < 10 ? Math.round(v * 10) / 10 : Math.round(v));
   const toPos = (s, v) => (s.log ? (Math.log(v / s.min) / Math.log(s.max / s.min)) * 1000 : s.invert ? s.min + s.max - v : v);
   const fromPos = (s, x) => (s.log ? nice(s.min * (s.max / s.min) ** (x / 1000)) : s.invert ? s.min + s.max - x : x);
   const SCHEMA = [
+    { sec: "Animation", note: (t) => `on top of ${t.v.from}`, scr: true, show: hasAnim },
+    { k: "animAmt", label: (t) => (PULSED.has(t.anim) ? "Pulse" : ({ ping: "Ring", flare: "Flare", morph: "Bend" })[t.anim] || "Amount"), min: 0, max: 1, step: 0.01, fmt: pct, scr: true, show: hasAnim },
+    { k: "animEvery", label: "Every", min: 0.8, max: 10, step: 0.1, fmt: num("s"), scr: true, show: hasAnim },
+    { k: "animWidth", label: "Width", min: 1, max: 10, step: 0.5, fmt: num("px"), scr: true, show: (c, t) => t.anim === "ping" },
+    { k: "animGrow", label: "Grow", min: 0, max: 2.5, step: 0.05, fmt: (v) => `+${Math.round(v * 100)}%`, scr: true, show: (c, t) => t.anim === "swell" },
+    { k: "animHue", label: "Hue swing", min: 0, max: 120, step: 1, fmt: num("°"), scr: true, show: (c, t) => t.anim === "hue" },
+    { k: "animFlick", label: "Flicker", min: 0, max: 1, step: 0.01, fmt: pct, scr: true, show: (c, t) => t.anim === "flicker" },
+    { k: "animRate", label: "Rate", min: 0.5, max: 30, log: true, fmt: perSec, scr: true, show: (c, t) => t.anim === "flicker" },
+    { k: "animPop", label: "Lit size", min: 1, max: 3, step: 0.05, fmt: num("×"), scr: true, show: (c, t) => t.anim === "flicker" },
     { sec: "Screen overlay", note: "subpixel dots under 13", scr: true },
     { k: "palette", label: "Colors", opts: ["spectrum", "tint"], scr: true },
     { k: "intensity", label: "Strength", min: 0, max: 1, step: 0.01, fmt: pct, scr: true },
@@ -1055,7 +1131,7 @@
     const row = document.createElement("div");
     s.row = row;
     twBody.appendChild(row);
-    if (s.sec) { row.className = "tw-sec"; row.innerHTML = `${s.sec}${s.note ? `<small>${s.note}</small>` : ""}`; continue; }
+    if (s.sec) { row.className = "tw-sec"; row.innerHTML = `${s.sec}${s.note ? `<small>${typeof s.note === "string" ? s.note : ""}</small>` : ""}`; continue; }
     const id = `tw-${s.scr ? "s-" : ""}${s.k}`, label = typeof s.label === "string" ? s.label : "";
     row.className = s.wide ? "tw-row wide" : "tw-row";
     if (s.opts) {
@@ -1071,7 +1147,8 @@
     for (const s of SCHEMA) {
       const src = s.scr ? cur.scr : cfg;
       s.row.hidden = !src || (!!s.show && !s.show(src, cur));
-      if (s.sec || !src) continue;
+      if (s.sec && typeof s.note === "function" && !s.row.hidden) s.row.querySelector("small").textContent = s.note(cur);
+      if (s.sec || !src || s.row.hidden) continue;
       if (typeof s.label === "function") s.row.querySelector("label").textContent = s.label(cur);
       const v = src[s.k], def = s.scr ? cur.scrDefaults[s.k] : STREAMS[s.k];
       s.row.classList.toggle("off", !!s.when && !s.when(src));
@@ -1147,7 +1224,7 @@
     const A2 = reduce ? 1 : EASE(clamp((now - appearAt - 220) / 420));
     const c = rgb(state.color);
     for (const tile of tiles) {
-      if (!tile.box) continue;
+      if (!tile.box || !tile.stage.onScreen) continue;
       const { ctx } = tile;
       ctx.clearRect(0, 0, tile.W, tile.H);
       DRAW[tile.v.draw || tile.v.id](ctx, { ...tile, c, t: reduce ? 1.15 : (now - T0) / 1000, wt, dt, work: w, A, A2, surface });
