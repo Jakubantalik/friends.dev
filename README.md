@@ -23,7 +23,7 @@ npx friends.dev
 npx friends.dev --bots
 ```
 
-The first time you start a room, the CLI opens your browser to create a free account: your email and an emailed code, once per machine. The key is saved and the room starts. See [Accounts](#accounts).
+The first time you start a room, the CLI opens your browser to sign in: one click if you're already signed in on friends.dev, otherwise your email and an emailed code (which creates the free account if you don't have one). That's once per machine: the key is saved, and every room after that starts straight away. See [Accounts](#accounts).
 
 Open your app. A small card asks for your name, color and agent. These are prefilled from `git config user.name` and the agent running in the folder. Click **Join**.
 
@@ -234,7 +234,7 @@ Hosting a room, local or cloud, needs a Friends.dev account. Joining never does.
 ```bash
 npx friends.dev                # first run: opens the browser to sign up, then starts the room
 npx friends.dev login          # or sign up / sign in on its own
-npx friends.dev login fd_…     # or paste the key from the sign-up email
+npx friends.dev login fd_…     # or paste a key you already have
 npx friends.dev logout         # forget the saved key
 npx friends.dev upgrade        # get Lite Cloud (Stripe Checkout; --yearly for the yearly plan)
 npx friends.dev billing        # change or cancel Lite Cloud, card, invoices (Stripe Customer Portal)

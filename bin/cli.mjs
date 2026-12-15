@@ -126,7 +126,7 @@ async function ensureAccount(args) {
 
   log("");
   log(`  ${c.bold("Hosting a room needs a free Friends.dev account.")}`);
-  log(c.dim("  It takes your email and a code, once per machine. Joining a teammate's room never needs one."));
+  log(c.dim("  Once per machine: signed in on friends.dev, it's one click. Joining a teammate's room never needs one."));
   const res = await browserLogin({ log });
   if (!res) {
     log(c.dim("  No room started. Run this again, or sign in first: npx friends.dev login\n"));

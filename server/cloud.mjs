@@ -134,7 +134,9 @@ export function closeCloudRoom({ relay, license, room }) {
 function openBrowser(url) {
   const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
   const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
-  try { spawn(cmd, args, { stdio: "ignore", detached: true }).unref(); } catch {}
+  // No browser opener (SSH, a container, Linux without xdg-open): the link is
+  // already printed, so a failed spawn must not crash the CLI.
+  try { spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref(); } catch {}
 }
 
 // Browser sign-up / sign-in: the API starts a pending session, the person
