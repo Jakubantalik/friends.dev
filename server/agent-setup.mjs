@@ -9,6 +9,14 @@
 // So an agent never fetches "latest" when it starts, and a newer CLI moves
 // the pin to itself when it runs.
 //
+// The npx form runs with --prefix set to the home folder. An agent starts the
+// server in whatever project it has open, and npx looks in that project
+// first: in a project whose own package is friends.dev (this repo and its
+// worktrees) it found that package instead of fetching the pinned one, tried
+// its `friends` bin, which isn't on PATH, and the server never started. The
+// home folder always exists (npx fails on a prefix that doesn't) and is no
+// one's project.
+//
 // An entry named "friends" that isn't ours (another tool's server that
 // happens to share the name) is never overwritten or removed.
 
@@ -27,13 +35,16 @@ const FROM_NPX = /[\\/]_npx[\\/]/.test(CLI);
 // The command an agent runs to start the MCP server.
 export function serverCommand(agent) {
   return FROM_NPX
-    ? { command: "npx", args: ["-y", `friends.dev@${VERSION}`, "mcp", "--agent", agent] }
+    ? { command: "npx", args: ["-y", "--prefix", homedir(), `friends.dev@${VERSION}`, "mcp", "--agent", agent] }
     : { command: "node", args: [CLI, "mcp", "--agent", agent] };
 }
 
 // What marks an entry as pinned to this CLI, as it appears in the agents'
-// JSON and TOML (both quote strings the way JSON.stringify does).
-const PIN = JSON.stringify(FROM_NPX ? `friends.dev@${VERSION}` : CLI);
+// JSON and TOML (both quote strings the way JSON.stringify does). An npx entry
+// needs --prefix too, so one written before it existed counts as outdated and
+// is rewritten.
+const PINS = (FROM_NPX ? [`friends.dev@${VERSION}`, "--prefix"] : [CLI]).map((s) => JSON.stringify(s));
+const pinned = (text) => PINS.every((pin) => String(text).includes(pin));
 const ours = (text) => /friends\.dev|[\\/]bin[\\/]cli\.mjs/.test(String(text));
 const shown = (spec) => [spec.command, ...spec.args].map((a) => (/[\s"']/.test(a) ? JSON.stringify(a) : a)).join(" ");
 
@@ -161,7 +172,7 @@ export function agentStatus() {
     try { cur = a.current(); } catch (err) { return { ...base, state: "unreadable", error: errText(err) }; }
     if (!cur) return { ...base, state: "off" };
     if (!ours(cur)) return { ...base, state: "foreign" };
-    return { ...base, state: cur.includes(PIN) ? "connected" : "outdated" };
+    return { ...base, state: pinned(cur) ? "connected" : "outdated" };
   });
 }
 
@@ -173,7 +184,7 @@ function connectOne(a) {
     return { ...r, ok: false, error: `couldn't read its settings, left them as they are (${errText(err)})` };
   }
   if (cur && !ours(cur)) return { ...r, ok: false, error: `it already has another server named "${SERVER_NAME}"` };
-  if (cur && cur.includes(PIN)) return { ...r, ok: true, changed: false };
+  if (cur && pinned(cur)) return { ...r, ok: true, changed: false };
   try { a.add(spec, cur); } catch (err) { return { ...r, ok: false, error: errText(err) }; }
   return { ...r, ok: true, changed: true, added: !cur };
 }

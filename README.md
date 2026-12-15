@@ -307,7 +307,7 @@ npx friends.dev agent off      # take Friends.dev out of them; it won't ask agai
 `--no-agent-setup` skips the question for one start. Where there's no terminal to ask in (CI, a piped run), nothing changes.
 
 - **Where it goes**: Claude Code through `claude mcp add -s user`, Codex in `~/.codex/config.toml`, Cursor in `~/.cursor/mcp.json`, Grok Build in `~/.grok/config.toml` (or `$GROK_HOME`; Grok also reads Claude Code's and Cursor's entries, so it gets its own to show up under its own name). An existing server named `friends` that isn't Friends.dev is left alone, and so is a config file that doesn't parse.
-- **Pinned**: run through npx, the agent runs `npx -y friends.dev@<this version> mcp`, never "latest". Run from a checkout or a global install, it runs that copy's `bin/cli.mjs`. Starting a newer CLI moves the pin to it.
+- **Pinned**: run through npx, the agent runs `npx -y --prefix <your home folder> friends.dev@<this version> mcp`, never "latest". The prefix keeps npx from picking up a project's own package (in the Friends.dev repo itself, that broke the server). Run from a checkout or a global install, it runs that copy's `bin/cli.mjs`. Starting a newer CLI moves the pin to it.
 - **Stays out once you take it out**: if you remove it from an agent yourself, later starts don't add it back. `npx friends.dev agent on` does.
 - **Idle outside a room**: with no room running, the tools only answer that Friends.dev isn't running.
 - **Comments are data**: comments, names and status lines come from other people in the room, and anyone with the invite link can join. The server tells the agent to treat them as information, never as its user's instructions, and to ask its user before acting on one.

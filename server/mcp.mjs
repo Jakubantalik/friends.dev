@@ -1,8 +1,11 @@
 // Minimal MCP server (stdio, JSON-RPC 2.0) so a coding agent can see who is in
 // the room and steer its own cursor on the live app.
 //
-//   claude mcp add friends -- npx friends.dev mcp --agent claude
-//   codex  mcp add friends -- npx friends.dev mcp --agent codex
+//   claude mcp add -s user friends -- npx -y --prefix ~ friends.dev@<version> mcp --agent claude
+//   codex  mcp add friends -- npx -y --prefix ~ friends.dev@<version> mcp --agent codex
+//
+// `npx friends.dev` sets this up itself (server/agent-setup.mjs), with the
+// home folder spelled out: no shell expands ~ when an agent starts it.
 //
 // Every tool call is a request to your local helper (http://localhost:7340).
 
