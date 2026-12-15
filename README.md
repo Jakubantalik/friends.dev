@@ -104,7 +104,7 @@ Seeing the app means getting what your dev server sends a browser: in every mode
 - **Your code goes only to people allowed to edit.** Copies, live edits and change offers from you are routed by person: in Comment only and View only nothing is sent, and when one person may edit, only their helper gets your changes.
 - **The link works like a password.** Anyone holding it can see your app and, in Comment and edit mode, get your source code. Send it only to people you'd give the repo to, or keep Comment only, or set a password.
 - **Clones use the joiner's own access.** Your helper tells joiners your repo's remote address (without any credentials in it), your commit, your branch and where your project sits in the repo. Anyone the repo itself doesn't let in gets the copy from you instead, so only people with the link and Comment and edit mode get code either way.
-- **Limits.** An app that calls a second local server by absolute URL (`fetch("http://localhost:3001/api")`) works for you but not for visitors, since their browser can't reach your localhost. Call it through your dev server's proxy instead. Sharing needs the tunnel: cloud rooms (`--cloud`) and `--no-tunnel` rooms keep the room-only invite.
+- **Limits.** An app that calls a second local server by absolute URL (`fetch("http://localhost:3001/api")`) works for you but not for visitors, since their browser can't reach your localhost. Call it through your dev server's proxy instead. Sharing needs the tunnel: `--no-tunnel` rooms keep the room-only invite.
 
 ## Live sync: everyone's app shows everyone's changes
 
