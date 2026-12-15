@@ -35,7 +35,7 @@ npx friends.dev join https://quiet-river-maple-lamp.trycloudflare.com/r/coral-1a
 
 Only the host (whoever ran `npx friends.dev`) invites people and names the room. The room starts with the project folder's name; click the pencil next to it in the dock to rename it, and everyone in the room sees the new name at once. Teammates who joined see the name but no invite or rename controls, and their helper refuses both.
 
-The room gets a public address through a free Cloudflare tunnel, so teammates don't need to be on your wifi. See [Local rooms](#local-rooms-free-and-cloud-rooms-pro--business).
+The room gets a public address through a free Cloudflare tunnel, so teammates don't need to be on your wifi. See [Rooms](#rooms).
 
 Press Ctrl-C to stop. The injected `<script>` tag is removed and your file is restored exactly. If the CLI was killed before it could clean up, `npx friends.dev stop` removes the tag.
 
@@ -77,7 +77,7 @@ The invite link is the permission. Whoever has it can see your app and comment. 
 
     Their agent edits those files, each edit lands in your project, your dev server reloads, and everyone sees it. They don't need `npm install`, a `.env` or a dev server of their own: they watch the app through the link.
 
-    Only your helper has the code, so it comes only while you're online. A joiner whose helper starts while you're away (a cloud room stays open without you) keeps waiting, and gets the code as soon as you're back.
+    Only your helper has the code, so it comes only while you're online.
   - **In their own clone**, nothing is copied. Files are matched by path, and live sync carries changes both ways.
 - **Which app is shared.** The page your overlay runs on (its port is picked up when you open it), or `--app <port|url>`. `--no-share` keeps the link to the room only.
 
@@ -101,7 +101,7 @@ Seeing the app means getting what your dev server sends a browser: in every mode
 
 - **App pages** pass through Cloudflare's tunnel like any website behind Cloudflare: Cloudflare can see them. Only browsers holding the link's key get through. The invite page turns the key into an access token in the browser, and the raw key never leaves it. Anyone else gets a 403 page, and the helper's own routes (config, who's here, sync) stay closed.
 - **Code copies and edits** are end-to-end encrypted with the room key. Cloudflare and Friends.dev servers can't read them.
-- **Your code goes only to people allowed to edit.** Copies, live edits and change offers from you are routed by person: in Comment only and View only nothing is sent, and when one person may edit, only their helper gets your changes. (In a cloud room this needs the current relay; until then, a mix of per-person modes there means your changes go to nobody.)
+- **Your code goes only to people allowed to edit.** Copies, live edits and change offers from you are routed by person: in Comment only and View only nothing is sent, and when one person may edit, only their helper gets your changes.
 - **The link works like a password.** Anyone holding it can see your app and, in Comment and edit mode, get your source code. Send it only to people you'd give the repo to, or keep Comment only, or set a password.
 - **Clones use the joiner's own access.** Your helper tells joiners your repo's remote address (without any credentials in it), your commit, your branch and where your project sits in the repo. Anyone the repo itself doesn't let in gets the copy from you instead, so only people with the link and Comment and edit mode get code either way.
 - **Limits.** An app that calls a second local server by absolute URL (`fetch("http://localhost:3001/api")`) works for you but not for visitors, since their browser can't reach your localhost. Call it through your dev server's proxy instead. Sharing needs the tunnel: cloud rooms (`--cloud`) and `--no-tunnel` rooms keep the room-only invite.
@@ -155,7 +155,7 @@ If `package.json` dependencies change, you get a toast telling you to run instal
 
 **Pages without hot reload** (a plain static server) reload by themselves when synced code lands, and keep the scroll position.
 
-**Encryption.** Every update is AES-256-GCM encrypted with the room key in the invite link's `#k=…` part. That part of a URL never reaches a server, so the cloud relay only passes along bytes it can't read. Only helpers receive sync messages; browser tabs never do.
+**Encryption.** Every update is AES-256-GCM encrypted with the room key in the invite link's `#k=…` part. That part of a URL never reaches a server, so the tunnel only passes along bytes it can't read. Only helpers receive sync messages; browser tabs never do.
 
 ## Comments and activity
 
@@ -168,7 +168,7 @@ Press **C** (or **+** in the panel), hover the page, and click the element you m
   - **Activity** is the room's log: comments, replies, resolves, agent edits (`Leo's Cursor edited Button.tsx`) and people joining.
   - A badge counts new comments from others while the panel is closed.
 - **Agents**: with the MCP server added, an agent can read the open threads and reply as itself (`Jakub's Claude Code: Done, padding is now 12px`). It can also resolve a thread when the request is handled. See the tools below.
-- **Storage**: a local room saves its comments to `~/.friends.dev/rooms/<room>.json`, so they survive restarts. A cloud room keeps them in its Durable Object, even after the room closes: when the host opens it again, they're all there.
+- **Storage**: a local room saves its comments to `~/.friends.dev/rooms/<room>.json`, so they survive restarts.
 
 ## Design and motion
 
@@ -200,85 +200,47 @@ Every transition is a transitions.dev recipe, with its timing read from the toke
 
 The Pro package has 11 recipes and none of them is a dropdown, panel, toast or tooltip, so those come from the base transitions.dev library. The Pro ones are used where they fit. With reduced motion on, everything appears and disappears without moving.
 
-## Local rooms (free) and cloud rooms (Lite Cloud)
+## Rooms
 
-| | Local room | Cloud room |
-|---|---|---|
-| Start | `npx friends.dev` | `npx friends.dev --cloud` |
-| Who can join | anyone with the link, through a Cloudflare tunnel | anyone with the link |
-| Invite link | new address each time you start | same link every time |
-| Runs on | the host's laptop | Cloudflare (one Durable Object per room) |
-| Host leaves | room ends | room stays open for whoever is still in it, while the host has Lite Cloud: 7 days, or 1 or 30 as the host picks. Joiners see "The host is offline": they can comment and chat, and editing waits until the host is back |
-| The app | the host's app, live, through the tunnel | a preview: the host's app as of their last session, encrypted in the room ([App preview](#app-preview-cloud-rooms)) |
-| People | as many as the host's laptop can serve | up to 10 per room (Lite Cloud) |
-| Comments | kept on the host's laptop | kept on the relay while the host has Lite Cloud, also while the room is closed; up to 100 open threads, resolved ones deleted after 30 days |
-| Price | free, with a free account | the host needs Lite Cloud; **joining is always free** |
+A room runs on the host's laptop. Hosting is free, with a free account, and **joining is always free**, with no account.
 
-### The tunnel (local rooms)
+| | |
+|---|---|
+| Start | `npx friends.dev` |
+| Who can join | anyone with the link, through a Cloudflare tunnel |
+| Invite link | new address each time you start |
+| Runs on | the host's laptop |
+| Host leaves | the room ends for everyone; start again and it's all back |
+| The app | the host's app, live, through the tunnel |
+| People | as many as the host's laptop can serve |
+| Comments | kept on the host's laptop |
 
-A local room opens a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) when it starts. Your laptop gets a temporary `https://….trycloudflare.com` address, and the invite uses it. No Cloudflare account is needed.
+### The tunnel
+
+A room opens a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) when it starts. Your laptop gets a temporary `https://….trycloudflare.com` address, and the invite uses it. No Cloudflare account is needed.
 
 - **cloudflared**: the tunnel runs Cloudflare's own `cloudflared` program. If it isn't installed (`brew install cloudflared`), the CLI downloads the official build once from github.com/cloudflare/cloudflared into `~/.friends.dev/bin`.
 - **What the tunnel reaches**: a separate port on `127.0.0.1` that serves only the room socket, this room's invite page, the design files, `/health` and, for visitors holding the link's key, your shared app (see [Invite anyone](#invite-anyone)). Config, who's here, agent and sync controls, the comments API and MCP can't be reached through it.
 - **The address changes** each time you start, and if the tunnel drops and comes back. The CLI prints the new invite, and the dock always shows the current one.
-- **Quick tunnels** are a free Cloudflare service with no uptime guarantee. For a link that never changes and a room that stays open after you stop, use a cloud room.
+- **Quick tunnels** are a free Cloudflare service with no uptime guarantee.
 - **`--no-tunnel`**: no tunnel; teammates must be on your network (`http://192.168.1.20:7340/r/…`).
 
 ### Accounts
 
-Hosting a room, local or cloud, needs a Friends.dev account. Joining never does. An account is an email address; each machine that signs in gets its own key (`fd_…`) from the account API at `api.friends.dev` (closed source, like the relay).
-
-- **Free account**: hosts local rooms.
-- **Lite Cloud**: also hosts cloud rooms. Only the host pays.
+Hosting a room needs a free Friends.dev account. Joining never does. An account is an email address; each machine that signs in gets its own key (`fd_…`) from the account API at `api.friends.dev` (closed source, like the relay).
 
 ```bash
 npx friends.dev                # first run: opens the browser to sign up, then starts the room
 npx friends.dev login          # or sign up / sign in on its own
 npx friends.dev login fd_…     # or paste a key you already have
 npx friends.dev logout         # forget the saved key
-npx friends.dev upgrade        # get Lite Cloud (Stripe Checkout; --yearly for the yearly plan)
-npx friends.dev billing        # change or cancel Lite Cloud, card, invoices (Stripe Customer Portal)
-npx friends.dev close          # close this project's cloud room now (comments are kept)
 ```
 
 **Sign-up flow.** The CLI asks the account API for a pending session (`POST /signup/start`) and opens `friends.dev/signup.html?code=…`. There you type your email; the API emails a one-time code (`POST /signup`), and the page sends it back (`POST /signup/verify`). Only then does the waiting CLI get the key (`GET /signup/poll`), so typing someone else's address gets you nothing. Without a `code` in the URL (from the site's own buttons), the page creates the account and the key arrives by email.
 
-**Checking the key.** Before hosting, the CLI asks the relay whether the key belongs to a live account (`POST /v1/license`, any plan). Only a clear "no" stops it; when the relay can't be reached the room starts anyway, so local rooms keep working offline. A key that's been revoked is forgotten and the CLI signs you in again.
+**Checking the key.** Before hosting, the CLI asks the relay whether the key belongs to a live account (`POST /v1/license`). Only a clear "no" stops it; when the relay can't be reached the room starts anyway, so local rooms keep working offline. A key that's been revoked is forgotten and the CLI signs you in again.
 
-The CLI looks for the key in this order: `--key`, then `FRIENDS_KEY`, then the saved login in `~/.friends.dev.json`. A Free key asking for `--cloud` gets a short upgrade message, and the CLI suggests a local room instead. `FRIENDS_API` and `FRIENDS_RELAY` point the CLI at a local API and relay for development.
-
-Each project keeps its cloud room, so the invite link stays the same across restarts. While it runs, the CLI renews the room every 10 minutes. Once nobody renews it, the room closes 7 days after the last renewal. The host can pick 1, 7 or 30 days in the overlay's settings; the pick is kept with the room. It closes sooner if the owner's Lite Cloud plan ends (checked when someone joins) or when the owner runs `npx friends.dev close`. A closed room keeps its comments and activity log, and the same link works again when the host starts it.
-
-**Lite Cloud limits** (in `PLAN_LIMITS` in `relay/src/worker.mjs`, kept tight so a Business plan can raise them): 10 people per room (each person may have a few tabs and a helper; sockets are capped at 4 per person), 3 cloud rooms open at once per account (closed rooms don't count; starting a fourth lists the open ones by project folder), 100 open comment threads per room, resolved threads deleted 30 days after they were resolved, and a closed room's data deleted about 30 days after the owner's Lite Cloud plan ends (checked weekly). Every plan also gets the same abuse caps: about 50 messages a second per connection (cursors send at most 25), and 20 MB of live sync a minute per room. Someone who can't join a full room, a comment past the limit and held-back sync each get a `notice` message (`room_full`, `thread_limit`, `sync_limit`); a full room closes the socket with 4429, a flooding one with 4008.
-
-### Cloud rooms
-
-Cloud rooms run on the hosted relay at `relay.friends.dev`, a Cloudflare Worker with a Durable Object for each room (the relay itself is closed source). It speaks the same protocol as the local room (`server/protocol.mjs`) and checks page origins the same way (`server/origins.mjs`).
-
-The relay stores no source code. Each room holds:
-- its owner, as a SHA-256 hash of the account ID
-- a SHA-256 hash of the key that last opened it, to check the owner is still on Lite Cloud
-- an expiry
-- the last agent activity, kept 90 seconds
-- the room's comments and activity log, kept after the room closes so they're there when it reopens
-- the app preview, if the host keeps one: the built app, encrypted with the room key (below)
-
-Cursor moves are forwarded and never written down.
-
-### App preview (cloud rooms)
-
-A cloud room stays open while the host is away, but the app runs on the host's computer. So the host's helper keeps a copy of the app in the room, and the invite link opens that copy when there's nothing live to show.
-
-- **What's in it.** The app's front end as it's served. Not your source, `.env`, `node_modules` or source maps, and not the overlay tag the CLI added to your page. Up to 25 MB and 2,000 files.
-  - **Vite apps:** a production build (`vite build`, into a temporary folder).
-  - **Next.js 16 or later:** a snapshot. The helper runs `next build` at low CPU priority (since Next 16, `next dev` keeps to `.next/dev`, so the build doesn't disturb your dev server), starts the build with `next start` on a hidden local port, and saves the HTML of every page it finds: the ones without parameters, prerendered ones, pages they link to, and pages people opened or commented on in the room (up to 200). Plus `/_next/static` and `public/`. Pages are saved as a logged-out visitor sees them at that moment; route handlers under `/api` are left out. It puts `next-env.d.ts` back the way `next dev` wrote it. An app with `output: "export"` ships its export as it is. Older Next.js versions get no preview: they share `.next` between dev and build.
-  - **Static sites:** the files of a folder with an `index.html` (HTML, CSS, JS, images, fonts).
-  - Nuxt, SvelteKit, Astro, Remix and Create React App get no preview yet.
-- **When it updates.** A few seconds after you start, then after your edits settle (about 20 seconds after the last one, at most once a minute). Next.js apps build 30 seconds after you start, then at most every 10 minutes. Only changed files are uploaded.
-- **Encrypted.** Every file is encrypted with a key derived from the room key (AES-256-GCM), which lives in the invite link's `#fragment` and never reaches the relay. The relay stores and serves ciphertext only.
-- **Its own address.** The invite link sends people on to `https://<room>.preview.friends.dev`, where a service worker decrypts the files in their browser, serves the app and adds the overlay. Each room gets its own origin, so one room's app can't read what another room keeps in a visitor's browser.
-- **What doesn't work.** Anything that needs your own server: API calls, logins, saving data. In a Next.js preview, links load the whole page instead of navigating in place, and a page that wasn't saved says so. A banner at the top says it's a preview, when it was saved, and whether you're online. Comments, cursors and chat are live as usual.
-- **Turn it off** with `--no-preview`.
+The CLI looks for the key in this order: `--key`, then `FRIENDS_KEY`, then the saved login in `~/.friends.dev.json`. `FRIENDS_API` and `FRIENDS_RELAY` point the CLI at a local API and relay for development.
 
 ## How agent cursors find the element
 
@@ -337,7 +299,6 @@ The same actions are plain HTTP on the helper: `POST /agent/point`, `POST /agent
 | `--no-tunnel` | tunnel on | no Cloudflare tunnel: teammates must be on your network |
 | `--app <port\|url>` | the page your overlay runs on | the app the invite link opens |
 | `--no-share` | shared | the invite link opens the room only, not your app |
-| `--no-preview` | preview on | cloud rooms: don't keep a preview of your app in the room for teammates |
 | `--edit` | Comment only | people with the link can also edit: joiners get the code (their clone or a copy) and their edits land in your project |
 | `--view-only` | Comment only | people with the link see your app and the room, but can't comment or change anything |
 | `--password <pw>` | none | the link also needs this password; joiners pass the same flag |
@@ -349,16 +310,16 @@ Status page: `http://localhost:7340`. For testing with several tabs on one machi
 
 | File | Role |
 |---|---|
-| `bin/cli.mjs` | `start`, `join`, `stop`, `close`, `agent`, `mcp` |
+| `bin/cli.mjs` | `start`, `join`, `stop`, `agent`, `mcp` |
 | `bin/inject.mjs` | finds your framework's root file; adds and removes the overlay tag |
 | `server/helper.mjs` | local helper: serves `/mp.js`, hosts or joins the room, HTTP API for agents |
-| `server/protocol.mjs` | room protocol shared by the local room and the cloud relay |
+| `server/protocol.mjs` | room protocol |
 | `server/room.mjs` | local WebSocket room (inside the host's helper) |
-| `server/cloud.mjs` | accounts and cloud rooms: license lookup and check, browser sign-up, create/renew/close/delete, lifetime |
-| `server/tunnel.mjs` | Cloudflare quick tunnel for local rooms (finds or downloads `cloudflared`) |
+| `server/cloud.mjs` | accounts: license lookup and check, browser sign-up |
+| `server/tunnel.mjs` | Cloudflare quick tunnel (finds or downloads `cloudflared`) |
 | `server/app-proxy.mjs` | shares the host's dev server through the tunnel: HTTP and hot-reload WebSocket proxy |
 | `server/repo.mjs` | same-repo joins: the host's remote and commit, finding a joiner's clone, cloning with their access, what differs since a commit |
-| `server/origins.mjs` | which page origins may join a room (shared by helper and relay) |
+| `server/origins.mjs` | which page origins may join a room |
 | `server/sync.mjs` | live sync: encryption, fast-forward, three-way merge, conflicts, catch-up |
 | `server/backups.mjs` | versions live sync replaced, kept on your machine for `npx friends.dev restore` |
 | `server/watch.mjs` | file watcher plus diff into element hints |
@@ -375,11 +336,10 @@ Status page: `http://localhost:7340`. For testing with several tabs on one machi
 
 - **What other machines can reach.** The host's helper listens on the local network (`0.0.0.0:7340`) so teammates can reach the room. Other machines get only the room's WebSocket, the invite page and its static design files (`/design`). The tunnel reaches a second, public-only port with just those routes. Requests that carry proxy headers (`Cf-Connecting-Ip`, `X-Forwarded-For`, `Forwarded`) are never treated as this machine, so a tunnel you set up yourself to port 7340 doesn't open the local-only routes either. Config, who's here, agent controls and sync controls answer only to this machine.
 - **Which pages can call the helper.** Only pages served from localhost, `*.localhost`, `*.test` or this machine's own address. Other websites, including others on your network, get a 403.
-- **Which pages can join a room.** The room id is inside `/mp.js`, so any page could learn it. That's why the room's WebSocket, on the helper, the tunnel and the cloud relay alike, checks the page's origin. It accepts dev pages on localhost, `*.localhost`, `*.test`, private network addresses (LAN, a phone on the same wifi, Tailscale) and this machine's own address. Helpers and bots send no origin and are let in. Any other website gets a 403, so a site you happen to have open can't read or post comments. The rules live in `server/origins.mjs`.
+- **Which pages can join a room.** The room id is inside `/mp.js`, so any page could learn it. That's why the room's WebSocket, on the helper and through the tunnel alike, checks the page's origin. It accepts dev pages on localhost, `*.localhost`, `*.test`, private network addresses (LAN, a phone on the same wifi, Tailscale) and this machine's own address. Helpers and bots send no origin and are let in. Any other website gets a 403, so a site you happen to have open can't read or post comments. The rules live in `server/origins.mjs`.
 - **Where the room key lives.** It's never inside `/mp.js`, which any page could load with a script tag. The dock fetches the full invite from `/invite`, and that endpoint checks the caller's origin and answers only on the host's helper. Invite by email opens your own mail app, so the key never passes through a Friends.dev server.
 - **Who sees what.** Cursor positions, names, file paths and short text snippets from changed lines go to everyone in the room. Source code goes only to helpers with live sync on, encrypted with the room key. Your running app is shown to visitors who hold the invite link, through the tunnel (see [Invite anyone](#invite-anyone)).
-- **Comments are not encrypted.** Like cursor chat, they travel as plain text. The room keeps them (the host's helper or the cloud relay), so leave out secrets.
-- Teammates outside your network can join a cloud room (`--cloud`). Cloud room ids are 96-bit, and rooms close 7 days (or the host's pick of 1 or 30) after the host last renewed them, or sooner if the host's Lite Cloud plan ends or they run `npx friends.dev close`.
+- **Comments are not encrypted.** Like cursor chat, they travel as plain text. The room keeps them (the host's helper), so leave out secrets.
 
 ## License
 
