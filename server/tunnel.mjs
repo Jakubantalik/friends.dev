@@ -18,7 +18,9 @@ import { join } from "node:path";
 
 const BIN_DIR = join(homedir(), ".friends.dev", "bin");
 const EXE = process.platform === "win32" ? "cloudflared.exe" : "cloudflared";
-const URL_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
+// A quick tunnel's address: hyphenated words (brave-otter-lamp-river).
+// Never api.trycloudflare.com, which cloudflared names in its error lines.
+const URL_RE = /https:\/\/[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com/;
 
 // Release asset for this machine, from
 // https://github.com/cloudflare/cloudflared/releases/latest

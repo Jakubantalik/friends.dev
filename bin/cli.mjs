@@ -577,9 +577,11 @@ async function run(args, { joining }) {
     shownAppLink = helper.hostApp;
   } else if (joining && remote?.protocol === "http:" && roomKey) {
     // Joined over the host's network: their app opens only through their
-    // tunnel, which isn't up yet.
-    log("");
-    log(c.dim("  The host's app opens through their tunnel link, which isn't up yet. The link shows up here once it is."));
+    // tunnel. The room says where it is just after joining, so say it isn't
+    // up yet only if it hasn't come by then.
+    setTimeout(() => {
+      if (!shownAppLink) log(c.dim("\n  The host's app opens through their tunnel link, which isn't up yet. The link shows up here once it is.\n"));
+    }, 3000).unref();
   }
   bannerDone = true;
   log("");
