@@ -72,11 +72,13 @@ async function download(log) {
 }
 
 // A new quick-tunnel address usually works within seconds of cloudflared
-// printing it, but on slow days Cloudflare takes a minute or two to publish
+// printing it, but on slow days Cloudflare takes up to 15 minutes to publish
 // it in DNS, and now and then never does. The address is announced at once
 // (people can join right away), and checked meanwhile: Cloudflare's own name
 // servers are asked directly, so no "not found" is left in anyone's DNS
-// cache, then /health through the tunnel. One that never appears is replaced.
+// cache, then /health through the tunnel. A slow address is kept: a new one
+// would start Cloudflare's wait over. Only one that still isn't published
+// after a long wait is replaced.
 let nameServers = null;
 function cloudflareNameServers() {
   nameServers ??= (async () => {
@@ -91,22 +93,31 @@ function cloudflareNameServers() {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// "ok": the address works from anywhere. "dead": Cloudflare's name servers
-// still don't know it after dnsMs (usually it takes 5 to 20 seconds, on slow
-// days a minute or two), so get a new one. "unsure": it couldn't be checked
-// from here (a network that blocks outside DNS, a proxy).
-export async function waitUntilReachable(url, { gone = () => false, dnsMs = 180000, httpMs = 30000 } = {}) {
+// "ok": the address works from anywhere. "published": Cloudflare's name
+// servers know it, so it works for others, but /health didn't answer from
+// here (this machine may still hold a "not found" for it). "dead": the name
+// servers still don't know it after dnsMs (usually it takes 5 to 20 seconds,
+// on slow days up to 15 minutes), so get a new one. "unsure": it couldn't be
+// checked from here (a network that blocks outside DNS, a proxy). onSlow
+// fires once when the name isn't published after slowMs.
+export async function waitUntilReachable(url, { gone = () => false, dnsMs = 30 * 60000, slowMs = 30000, httpMs = 30000, onSlow = () => {} } = {}) {
   const host = new URL(url).hostname;
   let resolver = null;
   try { resolver = await cloudflareNameServers(); } catch {}
+  let published = false;
   if (resolver) {
-    const until = Date.now() + dnsMs;
-    let known = false;
-    while (!known && Date.now() < until && !gone()) {
-      try { known = (await resolver.resolve4(host)).length > 0; } catch {}
-      if (!known) await sleep(1500);
+    const start = Date.now();
+    let slow = false;
+    while (!published && Date.now() - start < dnsMs && !gone()) {
+      try { published = (await resolver.resolve4(host)).length > 0; } catch {}
+      if (published) break;
+      const waited = Date.now() - start;
+      if (!slow && waited >= slowMs) { slow = true; onSlow(); }
+      // Often at first, then every few seconds for the long wait.
+      await sleep(waited < 60000 ? 1500 : 5000);
     }
-    if (!known) return "dead";
+    if (gone()) return "unsure";
+    if (!published) return "dead";
   } else {
     // Cloudflare's name servers can't be asked from this network: give the
     // name the time it usually needs before anything looks it up.
@@ -120,13 +131,15 @@ export async function waitUntilReachable(url, { gone = () => false, dnsMs = 1800
     } catch {}
     await sleep(1000);
   }
-  return "unsure";
+  return published ? "published" : "unsure";
 }
 
 // Starts a quick tunnel to http://127.0.0.1:<port>. onChange({ state, url })
 // fires with state "starting" | "on" | "off" (off carries a reason); "on"
-// comes as soon as cloudflared has an address. A dropped tunnel, or one whose
-// address never works (waitUntilReachable), restarts with backoff; each start
+// comes as soon as cloudflared has an address. A slow address is kept, and
+// the host is told it works once Cloudflare publishes it. A dropped tunnel,
+// or one whose address never works (waitUntilReachable), restarts with
+// backoff; each start
 // gets a new address.
 export function startTunnel({ port, log = () => {}, onChange = () => {} }) {
   let child = null;
@@ -165,11 +178,21 @@ export function startTunnel({ port, log = () => {}, onChange = () => {} }) {
       found = true;
       backoff = 2000;
       set({ state: "on", url: m[0] });
-      waitUntilReachable(m[0], { gone }).then((result) => {
-        if (gone() || result !== "dead") return;
+      let slow = false;
+      const onSlow = () => {
+        slow = true;
+        log(`  Cloudflare is slow to open new links right now. Your invite starts working as soon as it does, which can take up to 15 minutes; nothing to do on your side.`);
+      };
+      waitUntilReachable(m[0], { gone, onSlow }).then((result) => {
+        if (gone()) return;
+        if (result === "ok" || result === "published") {
+          if (slow) log(`  ✓ Cloudflare opened your invite link; it works now.`);
+          return;
+        }
+        if (result !== "dead") return;
         // Exiting restarts cloudflared (with backoff) for a new address,
         // and the new invite is printed.
-        log(`  Cloudflare never opened the tunnel address; getting a new one…`);
+        log(`  Cloudflare still hasn't opened your invite link after 30 minutes; getting a new one…`);
         try { proc.kill(); } catch {}
       });
     };
