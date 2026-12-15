@@ -175,10 +175,11 @@ export async function startHelper(opts) {
     send({ t: "user", user: me });
   }
   const server = createServer();
+  const roomStore = hosting ? fileStore(join(homedir(), ".friends.dev", "rooms")) : null;
   const rooms = hosting
     ? attachRooms(server, {
         onlyRoom: roomId,
-        store: fileStore(join(homedir(), ".friends.dev", "rooms")),
+        store: roomStore,
         // Your dev pages, teammates' dev pages (through the tunnel or on your
         // network) and helpers. Not other websites you have open.
         // …and guests' pages, which come from the tunnel's own address when
@@ -258,6 +259,27 @@ export async function startHelper(opts) {
   // (they watch: no comments, no code), and an optional password. The
   // password itself is never kept: only the tokens it makes.
   const savedSharing = () => (readPrefs().sharing || {})[roomId] || {};
+  // The host removed the room (/room/delete): drop everything kept for it,
+  // so the next start in this project opens a new room. The project's entry
+  // goes only if it still points at this room.
+  let removingRoom = false;
+  function forgetRoom() {
+    const p = readPrefs();
+    const without = (o, k) => {
+      if (!o || !Object.prototype.hasOwnProperty.call(o, k)) return o;
+      const rest = { ...o };
+      delete rest[k];
+      return rest;
+    };
+    const which = opts.cloudRoom ? "cloudRooms" : "rooms";
+    writePrefs({
+      ...p,
+      [which]: p[which]?.[root] === roomId ? without(p[which], root) : p[which],
+      roomKeys: without(p.roomKeys, roomId),
+      roomNames: without(p.roomNames, roomId),
+      sharing: without(p.sharing, roomId),
+    });
+  }
   let access = "comment";
   let passwordOn = false;
   let tokens = { app: tokenFor("app"), room: tokenFor("room") };
@@ -459,12 +481,23 @@ export async function startHelper(opts) {
         }
       }
     });
-    ws.on("close", (code) => {
+    ws.on("close", (code, why) => {
       state.connected = false;
       if (passwordBlocked) return;
       if (code === 4001 || code === 4003) {
         removedBy = code;
         log(code === 4003 ? "  The host blocked you from this room" : "  The host removed you from this room (reload the page to rejoin)");
+        return;
+      }
+      if (code === 4404) {
+        removedBy = code;
+        // Friends.dev removed it after a report: everyone hears why, the host too.
+        if (/terms/i.test(String(why || ""))) {
+          log("  This room was removed for breaking the Friends.dev Terms (friends.dev/terms). Your files are as they were. Ctrl-C to stop");
+          return;
+        }
+        // The host's own helper hears it too, as it removes the room.
+        if (!isHost) log("  The host removed this room. Its comments are gone; your files are as they were. Ctrl-C to stop");
         return;
       }
       if (code === 4429) {
@@ -639,7 +672,11 @@ export async function startHelper(opts) {
       const r = await fetch(api + "/feedback", {
         method: "POST",
         headers: { "content-type": "application/json", "user-agent": `friends.dev/${VERSION}` },
-        body: JSON.stringify({ message, email: typeof b.email === "string" ? b.email.slice(0, 200) : undefined, page: String(b.page || "").slice(0, 300) }),
+        // A report (Report room in the ⋮ menu) carries the room's id.
+        body: JSON.stringify({
+          message, email: typeof b.email === "string" ? b.email.slice(0, 200) : undefined, page: String(b.page || "").slice(0, 300),
+          ...(b.kind === "report" ? { kind: "report", room: String(b.room || "").slice(0, 64) } : {}),
+        }),
         signal: AbortSignal.timeout(8000),
       });
       if (!r.ok) return { status: 502, body: { error: "send_failed" } };
@@ -925,6 +962,38 @@ export async function startHelper(opts) {
       opts.cloudRoom.lifetimeDays = days;
       log(`  Cloud room now stays open ${days} ${days === 1 ? "day" : "days"} after you stop`);
       return json(200, { days });
+    }
+
+    // Host only: stop and remove the room (the dock's ⋮ menu, after a
+    // confirm). Everyone is let go and its comments and activity are deleted:
+    // a local room's file here, a cloud room's on the relay. This project
+    // forgets the room, so the next start opens a new one with a new link.
+    // Files are never touched: edits already made stay in the source, and
+    // live sync's backups stay in ~/.friends.dev/sync. Then Friends.dev stops
+    // (opts.onRemoved, once the answer is on its way).
+    if (req.method === "POST" && url.pathname === "/room/delete") {
+      if (!isHost) return json(403, { error: "host_only", detail: "Only the host can remove this room." });
+      if (removingRoom) return json(409, { error: "removing", detail: "The room is already being removed." });
+      if (opts.cloudRoom && typeof opts.cloudRoom.remove !== "function") return json(501, { error: "not_supported", detail: "Update friends.dev to remove this room." });
+      removingRoom = true;
+      if (opts.cloudRoom) {
+        try { await opts.cloudRoom.remove(); } catch (err) {
+          removingRoom = false;
+          // A relay from before rooms could be removed answers 404 here.
+          const detail = err.code === "not_found"
+            ? "The cloud relay can't remove rooms yet. Nothing was deleted."
+            : err.message || "Couldn't reach the relay. Nothing was deleted.";
+          return json(502, { error: err.code || "relay_failed", detail });
+        }
+      } else if (rooms) {
+        rooms.closeAll(4404, "room removed");
+        roomStore.remove(roomId);
+      }
+      forgetRoom();
+      json(200, { removed: true });
+      if (opts.onRemoved) setTimeout(() => opts.onRemoved(), 150);
+      else log("  Room removed: its comments and activity are deleted. Your files are unchanged.");
+      return;
     }
 
     // Host only: email the invite. The Friends.dev API sends it (the same look

@@ -567,8 +567,12 @@ async function run(args, { joining }) {
   // Joining through the relay is a cloud room; any other https address is a
   // teammate's tunnel.
   const cloudJoin = Boolean(joining && remote && remote.host === new URL(relayUrl(args.relay)).host);
+  let roomRemoved = false;
   const helper = await startHelper({
     root: CWD,
+    // The host removed the room from the dock's ⋮ menu: the helper deleted
+    // it and its comments, and Friends.dev stops here.
+    onRemoved: () => { roomRemoved = true; shutdown(); },
     onMove: joining ? (dir, env) => { moveTo(dir, env); } : null,
     copySince,
     // --as <id>: be the person with that id in the room (a browser tab), so
@@ -693,7 +697,11 @@ async function run(args, { joining }) {
     if (moving) return;
     if (stopping) return;
     stopping = true;
-    if (page && removeOverlay(page)) log(c.dim(`\n  Removed the overlay from ${relative(CWD, page)}`));
+    if (roomRemoved) {
+      log(`\n  ${c.green("✓")} Room removed: its comments and activity are deleted. Your files are unchanged.`);
+      log(c.dim("  Start a new room any time: npx friends.dev" + (cloud ? " --cloud" : "")));
+    }
+    if (page && removeOverlay(page)) log(c.dim(`${roomRemoved ? "" : "\n"}  Removed the overlay from ${relative(CWD, page)}`));
     cloud?.stopRenewing();
     await helper.stop();
     process.exit(0);

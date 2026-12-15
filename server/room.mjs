@@ -7,7 +7,7 @@
 
 import { WebSocketServer } from "ws";
 import { roomOriginAllowed } from "./origins.mjs";
-import { readFileSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { ROOM_ID, MAX_MESSAGE, newRoomId, parse, handle, leaveMessage, freshAgents, newComments, cleanRoomName, cleanUser } from "./protocol.mjs";
 
@@ -40,6 +40,14 @@ export function fileStore(dir) {
           renameSync(tmp, file(id));
         } catch {}
       }, 400));
+    },
+    // The host removed the room: its comments and activity go for good. A
+    // save still waiting would write the file again, so it's cancelled first.
+    remove(id) {
+      clearTimeout(timers.get(id));
+      timers.delete(id);
+      rmSync(file(id), { force: true });
+      rmSync(file(id) + ".tmp", { force: true });
     },
   };
 }
@@ -164,6 +172,8 @@ export function attachRooms(server, { onlyRoom = null, store = null, allowOrigin
   let roomName = cleanRoomName(name);
   const nameOf = () => roomName;
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
+  // Set once the host removed the room: nobody gets in again.
+  let removed = false;
 
   // other: what a server attached with a fallback does with upgrades that
   // aren't a room socket (the tunnel passes them to the host's shared app,
@@ -171,7 +181,7 @@ export function attachRooms(server, { onlyRoom = null, store = null, allowOrigin
   const onUpgrade = (req, socket, head, other = null) => {
     const m = (req.url || "").match(/^\/r\/([^/?#]+)\/ws(?:\?|$)/);
     if (!m && other) { other(req, socket, head); return; }
-    if (!m || !ROOM_ID.test(m[1]) || (onlyRoom && m[1] !== onlyRoom)) {
+    if (!m || !ROOM_ID.test(m[1]) || (onlyRoom && m[1] !== onlyRoom) || removed) {
       socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
       socket.destroy();
       return;
@@ -228,6 +238,23 @@ export function attachRooms(server, { onlyRoom = null, store = null, allowOrigin
       return n;
     },
     unblock: (userId) => blocked.delete(userId),
+    // The host removed the room: close every connection with 4404 (clients
+    // don't reconnect after it), save nothing more, and turn newcomers away.
+    // Returns connections closed.
+    closeAll(code = 4404, reason = "room removed") {
+      removed = true;
+      let n = 0;
+      for (const r of rooms.values()) {
+        r.store = null;
+        for (const ws of r.peers.keys()) {
+          ws.removed = true;
+          try { ws.close(code, reason); } catch {}
+          setTimeout(() => { try { ws.terminate(); } catch {} }, 2000).unref?.();
+          n++;
+        }
+      }
+      return n;
+    },
     // Serve the same rooms on another server too (the tunnel's public port).
     attach: (other, fallback = null) => other.on("upgrade", (req, socket, head) => onUpgrade(req, socket, head, fallback)),
     close() { clearInterval(beat); wss.close(); },

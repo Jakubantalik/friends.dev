@@ -84,7 +84,7 @@ async function call(relay, path, license, body) {
 }
 
 // Create (or reuse this project's previous) cloud room. Returns
-// { room, invite, expiresAt, reused, lifetimeDays, stopRenewing(), rename(name), setLifetime(days) }.
+// { room, invite, expiresAt, reused, lifetimeDays, stopRenewing(), rename(name), setLifetime(days), remove() }.
 // lifetimeDays: how long the room stays open after the host stops (the
 // owner's pick of 1, 7 or 30, else the relay's default of 7).
 export async function openCloudRoom({ relay, license, project, onLost }) {
@@ -107,8 +107,23 @@ export async function openCloudRoom({ relay, license, project, onLost }) {
       if (res.expiresAt) room.expiresAt = res.expiresAt;
       return res;
     },
+    // Owner only: close the room and delete it on the relay, comments,
+    // activity and preview included. Renewing stops first, so the room
+    // isn't kept alive meanwhile. Throws a CloudError (not_owner,
+    // not_found, unreachable, …).
+    async remove() {
+      clearInterval(timer);
+      try {
+        return await call(relay, `/v1/rooms/${data.room}/delete`, license);
+      } catch (err) {
+        // Still there (the relay said no, or couldn't be reached): keep it open.
+        timer = startRenewing();
+        timer.unref();
+        throw err;
+      }
+    },
   };
-  const timer = setInterval(async () => {
+  const startRenewing = () => setInterval(async () => {
     try {
       const res = await call(relay, `/v1/rooms/${data.room}/renew`, license);
       // Picked from another machine? Follow the relay.
@@ -120,6 +135,7 @@ export async function openCloudRoom({ relay, license, project, onLost }) {
       if (err.code !== "unreachable") { clearInterval(timer); onLost?.(err); }
     }
   }, RENEW_MS);
+  let timer = startRenewing();
   timer.unref();
   return room;
 }

@@ -354,7 +354,7 @@ Status page: `http://localhost:7340`. For testing with several tabs on one machi
 | `server/helper.mjs` | local helper: serves `/mp.js`, hosts or joins the room, HTTP API for agents |
 | `server/protocol.mjs` | room protocol shared by the local room and the cloud relay |
 | `server/room.mjs` | local WebSocket room (inside the host's helper) |
-| `server/cloud.mjs` | accounts and cloud rooms: license lookup and check, browser sign-up, create/renew/close, lifetime |
+| `server/cloud.mjs` | accounts and cloud rooms: license lookup and check, browser sign-up, create/renew/close/delete, lifetime |
 | `server/tunnel.mjs` | Cloudflare quick tunnel for local rooms (finds or downloads `cloudflared`) |
 | `server/app-proxy.mjs` | shares the host's dev server through the tunnel: HTTP and hot-reload WebSocket proxy |
 | `server/repo.mjs` | same-repo joins: the host's remote and commit, finding a joiner's clone, cloning with their access, what differs since a commit |

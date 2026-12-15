@@ -547,7 +547,8 @@
      mid-resize: its text never re-wraps on the way, so the height the slide
      moves to is right from the start (no bounce once the width settles). */
   .settings .pop-slide > .t-page { right: auto; width: var(--s-narrow); }
-  .settings .pop-slide > .t-page[data-page-id="cursor"], .settings .pop-slide > .t-page[data-page-id="feedback"] { width: var(--s-wide); }
+  .settings .pop-slide > .t-page[data-page-id="cursor"], .settings .pop-slide > .t-page[data-page-id="feedback"],
+  .settings .pop-slide > .t-page[data-page-id="report"] { width: var(--s-wide); }
   .m-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: 8px;
     background: transparent; color: var(--c-text); font-size: 13px; font-weight: 400; line-height: 16px; text-align: left; cursor: pointer;
     transition: background 0.1s ease; }
@@ -582,9 +583,56 @@
   .m-note[data-kind="err"] { color: var(--c-danger); }
   .m-note[hidden] { display: none; }
 
+  /* Stop and remove room: the site's dialog (site/styles.css .au-modal), the
+     06 modal recipe: the backdrop fades, the card scales up from 0.96, and
+     closing is quicker. */
+  .rm-modal { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 16px; pointer-events: auto; }
+  .rm-modal[hidden] { display: none; }
+  .rm-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); opacity: 0; transition: opacity 250ms var(--ease-smooth-out); }
+  .rm-card { position: relative; width: min(100%, 369px); padding: 20px; border-radius: 24px;
+    display: flex; flex-direction: column; gap: 24px; background: #fff; color: #0d0d0d;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), inset 0 0 0 1px rgba(0, 0, 0, 0.06), inset 0 -1px 0 0 rgba(0, 0, 0, 0.06);
+    opacity: 0; transform: scale(0.96); will-change: transform, opacity;
+    transition: transform 250ms var(--ease-smooth-out), opacity 250ms var(--ease-smooth-out); }
+  .rm-modal.is-open .rm-backdrop { opacity: 1; }
+  .rm-modal.is-open .rm-card { opacity: 1; transform: none; }
+  .rm-modal.is-closing .rm-backdrop { opacity: 0; transition-duration: 150ms; }
+  .rm-modal.is-closing .rm-card { opacity: 0; transform: scale(0.96); transition-duration: 150ms; }
+  .rm-x { position: absolute; top: 12px; right: 12px; width: 28px; height: 28px; display: grid; place-items: center;
+    border: 0; border-radius: 50%; background: none; color: inherit; opacity: 0.55; cursor: pointer;
+    transition: opacity 120ms ease, background-color 120ms ease, scale 120ms var(--ease-smooth-out); }
+  .rm-x:hover { opacity: 0.9; background: rgba(0, 0, 0, 0.05); }
+  .rm-x:active { scale: 0.9; }
+  .rm-x svg { width: 14px; height: 14px; display: block; }
+  .rm-intro { margin: 0; padding-right: 24px; font: 400 16px/24px var(--font); text-wrap: pretty; }
+  .rm-muted { display: block; color: #8a8a8a; }
+  .rm-note { margin: -12px 0 0; font: 400 13px/1.4 var(--font); color: #d62b11; text-wrap: pretty; }
+  .rm-note[hidden] { display: none; }
+  .rm-actions { display: flex; gap: 8px; }
+  .rm-btn { flex: 1 1 0; min-width: 0; height: 40px; border: 0; border-radius: 26px; cursor: pointer; font: 500 13px/13px var(--font);
+    transition: background-color 120ms ease, opacity 120ms ease, scale 120ms var(--ease-smooth-out); }
+  .rm-btn:not([disabled]):active { scale: 0.96; }
+  .rm-btn[disabled] { opacity: 0.6; cursor: default; }
+  .rm-btn:focus-visible, .rm-x:focus-visible { outline: 2px solid var(--c-text); outline-offset: 2px; }
+  .rm-cancel { background: #f5f5f5; color: #17181c; }
+  .rm-cancel:not([disabled]):hover { background: #ececec; }
+  .rm-go { background: #e5484d; color: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }
+  .rm-go:not([disabled]):hover { background: #d93d42; }
+  @media (prefers-color-scheme: dark) {
+    .rm-card { background: #1b1b1d; color: #f2f2f2; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 24px 60px rgba(0, 0, 0, 0.5); }
+    .rm-x:hover { background: rgba(255, 255, 255, 0.08); }
+    .rm-cancel { background: rgba(255, 255, 255, 0.08); color: #ededed; }
+    .rm-cancel:not([disabled]):hover { background: rgba(255, 255, 255, 0.12); }
+    .rm-note { color: #ff6b5a; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rm-backdrop, .rm-card, .rm-x, .rm-btn { transition: none; }
+  }
+
   /* Feedback: the site's ⋮ menu form */
   .fb { display: flex; flex-direction: column; gap: 8px; padding: 2px 2px 4px; }
   .fb .m-note { margin: -2px 2px 0; }
+  .fb-intro { margin: 0 2px 2px; font-size: 12px; line-height: 16px; color: var(--c-label); text-wrap: pretty; }
   .fb-input { width: 100%; padding: 0 12px; border: 1px solid #dcdcdc; border-radius: 10px; outline: none;
     font: 400 13px/1.4 var(--font); color: #0f0f0f; background: #fff; transition: border-color 120ms ease; }
   textarea.fb-input { min-height: 130px; padding-top: 10px; padding-bottom: 10px; resize: none; display: block; }
@@ -887,6 +935,18 @@
 <div class="toasts t-stack" id="toasts"></div>
 <div class="preview-bar r-toast" id="preview-bar" hidden></div>
 <div class="t-tt" id="tt" role="tooltip" data-show="false" aria-hidden="true"></div>
+<div class="rm-modal" id="rm-modal" hidden>
+  <div class="rm-backdrop" data-rm-close></div>
+  <div class="rm-card" role="alertdialog" aria-modal="true" aria-labelledby="rm-title" aria-describedby="rm-desc">
+    <button type="button" class="rm-x" data-rm-close aria-label="Close">${ICON_X}</button>
+    <p class="rm-intro"><span id="rm-title">Stop and remove this room?</span><span class="rm-muted" id="rm-desc"></span></p>
+    <p class="rm-note" id="rm-note" role="alert" hidden></p>
+    <div class="rm-actions">
+      <button type="button" class="rm-btn rm-cancel" id="rm-cancel" data-rm-close>Cancel</button>
+      <button type="button" class="rm-btn rm-go" id="rm-go">Stop and remove</button>
+    </div>
+  </div>
+</div>
 <div class="dock" id="dock">
   <div class="card popover t-dropdown" data-origin="bottom-right" id="popover" role="dialog" aria-label="People in this room"></div>
   <div class="card pmenu t-dropdown" data-origin="top-right" id="pmenu" role="menu" aria-label="Person"></div>
@@ -905,6 +965,15 @@
           <input class="fb-input" type="email" maxlength="200" placeholder="Email (optional)" aria-label="Your email (optional)" autocomplete="email" spellcheck="false" />
           <p class="m-note" role="status" hidden></p>
           <button type="submit" class="fb-send">Send feedback</button>
+        </form>
+      </div>
+      <div class="t-page" data-page-id="report" inert>${BACK("Report room")}
+        <form class="fb" id="s-report" novalidate>
+          <p class="fb-intro">Tell us what’s wrong, like illegal content, a scam or harassment. We’ll look at the room. The host isn’t told who reported it.</p>
+          <textarea class="fb-input" rows="6" maxlength="2000" placeholder="What’s wrong with this room?" aria-label="What’s wrong with this room"></textarea>
+          <input class="fb-input" type="email" maxlength="200" placeholder="Email (optional, so we can reply)" aria-label="Your email (optional)" autocomplete="email" spellcheck="false" />
+          <p class="m-note" role="status" hidden></p>
+          <button type="submit" class="fb-send">Send report</button>
         </form>
       </div>
     </div>
@@ -3368,7 +3437,7 @@
   let settingsFrom = null; // "people" when a page was opened from the people card
   let sPage = "menu";
   let sResetT = 0;
-  const WIDE_PAGES = new Set(["cursor", "feedback"]);
+  const WIDE_PAGES = new Set(["cursor", "feedback", "report"]);
   const THEME_LABEL = { light: "Light", dark: "Dark", system: "System" };
   const dayLabel = (d) => `${d} ${d === 1 ? "day" : "days"}`;
   function syncSettings(instant) {
@@ -3452,8 +3521,11 @@
       ${menuItem("appearance", "Appearance", `<span class="m-value">${THEME_LABEL[themePref()]}</span>`)}
       ${life}
       ${GUEST && !CFG.feedback ? "" : `<div class="menu-divider"></div>
-      ${menuItem("feedback", "Feedback")}`}
+      ${menuItem("feedback", "Feedback")}
+      ${CFG.host ? "" : menuItem("report", "Report room")}`}
       ${!CFG.host && me.joined ? `<button type="button" class="m-item is-danger" role="menuitem" data-leave><span class="m-label">Leave room</span></button>` : ""}
+      ${CFG.host && !GUEST && removedBy !== 4404 ? `<div class="menu-divider"></div>
+      <button type="button" class="m-item is-danger" role="menuitem" data-remove-room><span class="m-label">Stop and remove room</span></button>` : ""}
       ${DEV ? `<div class="menu-divider"></div>
       <div class="m-desc" style="padding:4px 8px 2px">Developer</div>
       <button type="button" class="m-item" role="menuitem" data-dev="join"><span class="m-label">Simulate someone joining</span></button>
@@ -3484,9 +3556,11 @@
     } else if (page === "appearance") renderAppearance();
     else if (page === "lifetime") renderLifetime();
     else if (page === "feedback") fbNote(null, "");
+    else if (page === "report") rpNote(null, "");
     setSettingsPage(page, instant);
     const focus = page === "cursor" ? $("s-cursor").querySelector("#nm")
       : page === "feedback" ? fbText
+      : page === "report" ? rpText
       : settingsEl.querySelector(`.t-page[data-page-id="${page}"] [aria-checked="true"]`);
     if (focus) { focus.focus({ preventScroll: true }); if (page === "cursor") focus.select(); }
   }
@@ -3504,6 +3578,7 @@
       return;
     }
     if (b.hasAttribute("data-leave")) { leaveRoom(); return; }
+    if (b.hasAttribute("data-remove-room")) { openRemoveRoom(); return; }
     if (b.dataset.days) setLifetime(Number(b.dataset.days));
     if (b.dataset.dev === "join") devJoin();
     if (b.dataset.dev === "leave") devLeave();
@@ -3657,6 +3732,56 @@
         fbNote("err", `Couldn't send. <a href="mailto:jakubja@gmail.com?subject=${subject}&body=${body}" target="_blank" rel="noopener">Email it instead</a>.`);
       })
       .then(() => { fbSending = false; fbBtn.disabled = false; fbBtn.textContent = "Send feedback"; });
+  });
+
+  // Report room (the ⋮ menu, for everyone but the host): goes to Friends.dev
+  // the same way as Feedback, marked as a report with this room's id and
+  // address, so we can find and check the room. Nothing is sent to the host.
+  const rpForm = $("s-report");
+  const rpText = rpForm.querySelector("textarea");
+  const rpEmail = rpForm.querySelector("input");
+  const rpNoteEl = rpForm.querySelector(".m-note");
+  const rpBtn = rpForm.querySelector(".fb-send");
+  function rpNote(kind, html) {
+    rpNoteEl.hidden = !html;
+    if (kind) rpNoteEl.dataset.kind = kind; else delete rpNoteEl.dataset.kind;
+    rpNoteEl.innerHTML = html || "";
+    if (settingsOpen) syncSettings();
+  }
+  for (const el of [rpText, rpEmail]) el.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape") { e.preventDefault(); settingsBack(); }
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); rpForm.requestSubmit(); }
+  });
+  let rpSending = false;
+  rpForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (rpSending) return;
+    const message = rpText.value.trim();
+    const email = rpEmail.value.trim();
+    if (!message) { shake(rpText); return rpNote("err", "Say what’s wrong first."); }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { shake(rpEmail); return rpNote("err", "That email doesn't look right."); }
+    rpSending = true;
+    rpBtn.disabled = true;
+    rpBtn.textContent = "Sending…";
+    rpNote(null, "");
+    feedbackFetch({
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "report", room: CFG.room || "", message, email: email || undefined, page: location.href }),
+    })
+      .then((r) => { if (!r.ok) throw new Error("http " + r.status); })
+      .then(() => {
+        rpText.value = "";
+        rpNote("ok", "Reported. Thank you, we’ll look at it.");
+        setTimeout(() => setSettings(false), 1600);
+      })
+      .catch(() => {
+        const subject = encodeURIComponent("Friends.dev room report");
+        const body = encodeURIComponent(message + "\n\nRoom: " + (CFG.room || "") + "\nPage: " + location.href);
+        rpNote("err", `Couldn't send. <a href="mailto:jakubja@gmail.com?subject=${subject}&body=${body}" target="_blank" rel="noopener">Email it instead</a>.`);
+      })
+      .then(() => { rpSending = false; rpBtn.disabled = false; rpBtn.textContent = "Send report"; });
   });
 
   // ── comments pinned to elements (like Figma) + activity ────────────────────
@@ -4306,6 +4431,14 @@
         renderDock();
         return;
       }
+      // 4404: the room was removed. The host removing it here hears it too,
+      // before or after the helper answers; that answer says so instead.
+      if (removedBy === 4404) return;
+      if (ev.code === 4404) {
+        if (rmBusy) removedBy = ev.code;
+        else roomGone(false, /terms/i.test(ev.reason || ""));
+        return;
+      }
       if (ev.code === 4429) {
         removedBy = ev.code;
         for (const id of [...agents.keys()]) dropAgent(id);
@@ -4320,6 +4453,107 @@
     };
     ws.onerror = () => {};
   }
+  // ── Stop and remove room (the host's ⋮ menu) ─────────────────────────────
+  // The site's dialog asks first. Removing deletes the room with its comments
+  // and activity (a cloud room's too), lets everyone go and stops Friends.dev
+  // on the host's computer (POST /room/delete). Files are never touched.
+  const rmModal = $("rm-modal");
+  const rmGo = $("rm-go");
+  const rmCancel = $("rm-cancel");
+  const rmNote = $("rm-note");
+  let rmOpen = false;
+  let rmBusy = false;
+  let rmCloseT = 0;
+  let rmFocus = null;
+  function openRemoveRoom() {
+    setSettings(false);
+    clearTimeout(rmCloseT);
+    $("rm-desc").textContent = `Everyone in it is disconnected, and all its comments and activity are deleted for good${CFG.cloud ? ", in the cloud too" : ""}. Edits already made to files stay in your source.`;
+    rmNote.hidden = true;
+    rmGo.disabled = false;
+    rmCancel.disabled = false;
+    rmGo.textContent = "Stop and remove";
+    rmFocus = sbtn;
+    rmModal.hidden = false;
+    rmModal.classList.remove("is-closing");
+    void rmModal.offsetWidth; // from the pre-open pose
+    rmModal.classList.add("is-open");
+    rmOpen = true;
+    rmCancel.focus({ preventScroll: true }); // the safe choice has focus
+  }
+  function closeRemoveRoom(force) {
+    if (!rmOpen || (rmBusy && !force)) return;
+    rmOpen = false;
+    rmModal.classList.remove("is-open");
+    rmModal.classList.add("is-closing");
+    rmCloseT = setTimeout(() => { rmModal.classList.remove("is-closing"); rmModal.hidden = true; }, cssMs("--duration-quick", 150));
+    if (rmFocus && rmFocus.isConnected) rmFocus.focus({ preventScroll: true });
+  }
+  rmModal.addEventListener("click", (e) => {
+    if (e.target.closest && e.target.closest("[data-rm-close]")) closeRemoveRoom();
+  });
+  rmModal.addEventListener("keydown", (e) => {
+    e.stopPropagation(); // the page's shortcuts (/, C, M, T) stay out of it
+    if (e.key === "Escape") { e.preventDefault(); closeRemoveRoom(); return; }
+    if (e.key !== "Tab") return;
+    // Focus stays in the dialog.
+    const items = [...rmModal.querySelectorAll("button")].filter((b) => !b.disabled);
+    if (!items.length) return;
+    const i = items.indexOf(root.activeElement);
+    const next = e.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : (i === items.length - 1 ? 0 : i + 1);
+    e.preventDefault();
+    items[next].focus();
+  });
+  rmGo.addEventListener("click", () => {
+    if (rmBusy) return;
+    rmBusy = true;
+    rmGo.disabled = true;
+    rmCancel.disabled = true;
+    rmGo.textContent = "Removing…";
+    rmNote.hidden = true;
+    helperFetch("/room/delete", { method: "POST" })
+      .then((r) => r.json().catch(() => ({})).then((j) => ({ ok: r.ok, j })))
+      .then(({ ok, j }) => {
+        if (!ok) throw new Error(j.detail || "Couldn't remove the room.");
+        closeRemoveRoom(true);
+        rmBusy = false;
+        roomGone(true);
+      })
+      .catch((err) => {
+        rmBusy = false;
+        // The room let everyone go meanwhile, so it's gone after all.
+        if (removedBy === 4404) { closeRemoveRoom(true); roomGone(false); return; }
+        rmGo.disabled = false;
+        rmCancel.disabled = false;
+        rmGo.textContent = "Stop and remove";
+        rmNote.textContent = err instanceof TypeError
+          ? "Couldn't reach Friends.dev on this computer. Is it still running?"
+          : err.message;
+        rmNote.hidden = false;
+      });
+  });
+  // The room is gone: removed here (mine), or by the host somewhere else.
+  // Nobody is left in it and this tab doesn't try to come back.
+  // takenDown: Friends.dev removed it for breaking the Terms (a report).
+  function roomGone(mine, takenDown) {
+    removedBy = 4404;
+    connected = false;
+    try { if (ws && ws.readyState < 2) ws.close(1000, "room removed"); } catch (e) {}
+    setCommentMode(false);
+    closeThread();
+    for (const conn of [...peers.keys()]) removePeer(conn);
+    for (const id of [...agents.keys()]) dropAgent(id);
+    threads.clear();
+    activity = [];
+    renderPins();
+    renderPanel();
+    renderDock();
+    toast(`<span class="dot" style="background:var(--c-text-faint)"></span>${mine
+      ? "Room removed. Friends.dev stopped; your files are as they were"
+      : takenDown ? "This room was removed for breaking the Friends.dev Terms"
+      : CFG.host ? "This room was removed" : "The host removed this room"}`, 0);
+  }
+
   // Leave room (the ⋮ menu): this tab drops out of the room and goes back to
   // how it was before you joined. Your name and color are kept for next time;
   // the pill's Join brings you back. (A helper you run keeps its own place.)
