@@ -2,8 +2,7 @@
 // browser tab and every person's helper connects here; the room keeps
 // presence and fans out cursor moves, cursor chat and agent activity.
 //
-// The protocol itself lives in protocol.mjs and is shared with the cloud
-// relay (closed source), so local and cloud rooms behave the same.
+// The protocol itself lives in protocol.mjs.
 
 import { WebSocketServer } from "ws";
 import { roomOriginAllowed } from "./origins.mjs";

@@ -27,8 +27,8 @@
   // A view-only room (the host's sharing mode): guests watch, no comments.
   const CAN_COMMENT = !(GUEST && CFG.canComment === false);
   const helperFetch = (path, init) => (CFG.helper ? fetch(CFG.helper + path, init) : Promise.reject(new Error("no helper")));
-  // Guests have no helper: their page's own server (the relay, or the host's
-  // tunnel) passes feedback on instead.
+  // Guests have no helper: their page's own server (the host's tunnel)
+  // passes feedback on instead.
   const feedbackFetch = (init) => (CFG.feedback ? fetch(CFG.feedback, init) : helperFetch("/feedback", init));
   const AGENTS = Object.assign({}, CFG.agents || {});
   const PALETTE = ["#ff4d6d", "#ff7a1a", "#f5b400", "#1fb25a", "#00a7c4", "#0071e2", "#7c5cff", "#e64fd6"];
@@ -736,12 +736,7 @@
   .toast.t-stack-banner.is-replaced { z-index: 0; pointer-events: none; transform-origin: 50% 50%;
     transform: scale(0.9); opacity: 0; filter: blur(4px);
     transition: transform var(--toast-close) var(--toast-ease), opacity 300ms cubic-bezier(0.4, 0, 0.6, 1), filter 300ms cubic-bezier(0.4, 0, 0.6, 1); }
-  .toast .dot, .preview-bar .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-  /* A cloud room's preview: what the page is, and whether the host is around. */
-  .preview-bar { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); height: 30px; font-size: 12px;
-    color: var(--c-text-mut); pointer-events: auto; cursor: default; }
-  .preview-bar b { font-weight: 500; color: var(--c-text-strong); }
-  .preview-bar[hidden] { display: none; }
+  .toast .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   .toast b { font-weight: 500; }
   .toast.has-actions { pointer-events: auto; height: 40px; padding: 0 6px 0 12px; gap: 8px; }
   .t-btn[data-take="theirs"], .t-btn[data-offer="take"] { color: var(--c-blue); }
@@ -760,7 +755,7 @@
   .toast.is-keyed .t-btn[data-take="theirs"] .kc { color: var(--kc-on); background: var(--kc-on-bg); box-shadow: inset 0 0 0 1px var(--kc-on-ring), 0 1px 0 var(--kc-on-ring); }
   .t-btn.is-press .kc { transform: translateY(1px) scale(0.92); }
   .toast .muted { color: var(--c-text-mut); }
-  /* A relay notice is a sentence: one line, cut short on narrow windows (the full text is its title). */
+  /* A room notice is a sentence: one line, cut short on narrow windows (the full text is its title). */
   .toast .t-msg { max-width: min(520px, calc(100vw - 96px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* ── comments: dock button (03 notification badge for unread) ── */
@@ -912,7 +907,8 @@
   .p-empty b { font-size: 13px; font-weight: 600; color: var(--c-text); }
   .p-empty span { font-size: 12px; font-weight: 400; line-height: 16px; color: var(--c-label); }
   .p-foot { padding: 10px 14px 12px; border-top: 1px solid var(--c-line); font-size: 12px; line-height: 16px; font-weight: 400; color: var(--c-label); }
-  .p-foot .host-note { display: block; margin-top: 6px; line-height: 16px; text-wrap: pretty; }
+  /* The room note under the shortcuts: .m-desc's type (12px on 16px in --c-label, set on .p-foot), in balanced lines like the old ⋮ menu note. */
+  .p-foot .host-note { display: block; margin-top: 6px; line-height: 16px; text-wrap: balance; }
   .p-foot .host-note a, .m-desc a.own-line { display: block; width: fit-content; margin-top: 4px; }
 
 
@@ -933,7 +929,6 @@
 <div class="layer" id="pin-layer"></div>
 <div class="thread t-dropdown" id="thread" data-origin="top-left" role="dialog" aria-label="Comment thread"></div>
 <div class="toasts t-stack" id="toasts"></div>
-<div class="preview-bar r-toast" id="preview-bar" hidden></div>
 <div class="t-tt" id="tt" role="tooltip" data-show="false" aria-hidden="true"></div>
 <div class="rm-modal" id="rm-modal" hidden>
   <div class="rm-backdrop" data-rm-close></div>
@@ -958,7 +953,6 @@
       <div class="t-page is-active" data-page-id="menu" id="s-menu" role="menu"></div>
       <div class="t-page" data-page-id="cursor" inert>${BACK("Your cursor")}<div class="pop-body" id="s-cursor"></div></div>
       <div class="t-page" data-page-id="appearance" inert>${BACK("Appearance")}<div id="s-appearance" role="menu"></div></div>
-      <div class="t-page" data-page-id="lifetime" inert>${BACK("Room stays open")}<div id="s-lifetime" role="menu"></div></div>
       <div class="t-page" data-page-id="feedback" inert>${BACK("Feedback")}
         <form class="fb" id="s-feedback" novalidate>
           <textarea class="fb-input" rows="6" maxlength="2000" placeholder="Share your feedback, idea or comment" aria-label="Your feedback"></textarea>
@@ -1020,18 +1014,6 @@
   const joinCard = $("join");
   const popMain = popover;
   const toastsEl = $("toasts");
-  // A preview (CFG.preview): a build of the host's app saved to the cloud
-  // room, from builtAt. Say so, and whether the host is around.
-  const previewBar = $("preview-bar");
-  function renderPreviewBar() {
-    if (!CFG.preview || !previewBar) return;
-    const t = CFG.preview.builtAt ? ago(CFG.preview.builtAt) : null;
-    const when = !t ? "" : t === "now" ? " · saved just now" : /^\d+[mhd]$/.test(t) ? ` · saved ${t} ago` : ` · saved ${t}`;
-    previewBar.hidden = false;
-    previewBar.title = "A copy of the host's app from their last session. Comments and cursors are live. Parts that need the host's own server (logins, saving data) don't work here.";
-    previewBar.innerHTML = `<span class="dot" style="background:var(${hostOnline ? "--c-success" : "--c-warn"})"></span><span><b>Preview</b>${esc(when)} · ${hostOnline ? "host online" : "host offline"}</span>`;
-  }
-  if (CFG.preview) setInterval(renderPreviewBar, 60000);
   const ttEl = $("tt");
   const mychat = $("mychat");
   const mychatInput = $("mychat-input");
@@ -1042,15 +1024,14 @@
   const peers = new Map(); // conn → { conn, user, page, anchor, el, x, y, shown, chatUntil }
   const agents = new Map(); // agent id → { msg, el, targets, x, y, ... }
   let myConn = null;
-  // Is the host's helper in the room? A cloud room stays open while the host
-  // is away, and editing waits for them. The room marks the host's helper
-  // (it checks the host's key), so nobody else can pose as them.
+  // Is the host's helper in the room? Editing waits for them. The room marks
+  // the host's helper (it checks the host's secret), so nobody else can pose
+  // as them.
   let hostConns = new Set();
   let hostOnline = true;
   let toldHost = null; // null (nothing said yet) · "offline" · "online"
   function tellHost(online) {
     hostOnline = online;
-    renderPreviewBar();
     if (CFG.host) return;
     if (!online && toldHost !== "offline") {
       toldHost = "offline";
@@ -2708,8 +2689,7 @@
     loadInvite().then((cmd) => {
       const command = cmd || CFG.joinCmd;
       const who = me.name || "A teammate";
-      const where = reach === "cloud" ? ""
-        : reach === "network" ? ` The link works on the same network as ${who}.`
+      const where = reach === "network" ? ` The link works on the same network as ${who}.`
         : ` The link works while ${who} has the room open.`;
       const subject = `Join ${roomLabel() === "This room" ? "me" : roomLabel()} on Friends.dev`;
       const body = [
@@ -2939,18 +2919,14 @@
   // The invite with the room key (#k=…) never ships inside /mp.js; the helper
   // hands it out only to this machine's own pages.
   let fullJoin = null;
-  let reach = CFG.reach || (CFG.cloud ? "cloud" : "network");
+  let reach = CFG.reach || "network";
   // Where the room lives and what outlasts it, so nobody counts on a room or
-  // a comment that leaves with the host. Cursors and chat are never saved. A
-  // cloud room stays open on the relay for the host's chosen lifetime (7 days
-  // unless changed in settings) after they stop; its comments are kept.
+  // a comment that leaves with the host. Cursors and chat are never saved.
   function hostNote() {
-    if (CFG.cloud) return `Cloud room: stays open ${CFG.lifetimeDays ? dayLabel(CFG.lifetimeDays) : "a while"} after the host stops. Comments are saved in the cloud, so they're here whenever you come back.`;
-    // Three lines at most in the 288px popover.
-    const pro = `<a href="${esc(CFG.upgrade)}" target="_blank" rel="noopener">Get Pro</a>`;
+    // Under the shortcuts in the people popover.
     return CFG.host
-      ? `Free room, with comments saved on the host machine (yours). Stopping Friends.dev closes it for everyone; start again and it's all back. ${pro}`
-      : `Free room, with comments saved on the host machine. It closes for everyone when the host stops Friends.dev, until they start again. ${pro}`;
+      ? "This free room runs on your laptop and closes for everyone when you stop Friends.dev. Its comments stay saved here, so start again and they're all back."
+      : "This free room runs on the host's laptop and closes for everyone when they stop Friends.dev. Its comments stay saved there, so they're all back when the host starts again.";
   }
   // The invite (with its key) comes from /invite, never /mp.js. A tunnel's
   // address arrives a few seconds after start and changes if it restarts, so
@@ -3000,6 +2976,7 @@
   // --as: the agent joins as you (this tab's id), so you and it are one
   // person in the room, not two.
   const guestJoin = () => CFG.joinCmd + (guestKey() ? "#k=" + guestKey() : "") + " --as " + me.id + (CFG.passwordRequired ? " --password <password>" : "");
+
 
   // ── live sync ──────────────────────────────────────────────────────────────
   let syncState = null;
@@ -3427,7 +3404,7 @@
     if (settingsOpen) setSettings(false);
   });
 
-  // ── settings (the gear in the dock): Your cursor, Appearance, Room stays open, Feedback ──
+  // ── settings (the ⋮ in the dock): Your cursor, Appearance, Feedback ───────────
   // A menu like the site's ⋮ menu: each item opens a page that slides in over
   // it (08 page side-by-side), and the card widens for the forms (01 card resize).
   const settingsEl = $("settings");
@@ -3509,13 +3486,8 @@
     return `<button type="button" class="m-item" role="menuitem" data-go="${page}"><span class="m-label">${label}</span><span class="m-trail">${trail || ""}<span class="m-chev">${ICON_NEXT}</span></span></button>`;
   }
   function renderSettingsMenu() {
-    // Room lifetime: the host's setting, and only a cloud room outlives its host.
-    const life = !CFG.host ? ""
-      : CFG.cloud && CFG.lifetimeDays
-        ? menuItem("lifetime", "Room stays open", `<span class="m-value">${dayLabel(CFG.lifetimeDays)}</span>`)
-        : `<div class="m-group"><div class="m-item is-disabled" aria-disabled="true" aria-describedby="s-life-desc">
-            <span class="m-label">Room stays open</span><span class="m-trail"><span class="m-value">Until host closes</span><span class="m-chev" style="visibility:hidden" aria-hidden="true">${ICON_NEXT}</span></span></div>
-            <p class="m-desc" id="s-life-desc">Cloud rooms stay open up to 30 days after you stop, comments and all. <a class="own-line" href="${esc(CFG.upgrade)}" target="_blank" rel="noopener">Get Pro</a></p></div>`;
+    // A free room closes when the host stops: nothing to set, so no row.
+    let life = "";
     $("s-menu").innerHTML = `
       ${menuItem("cursor", "Your cursor", me.joined ? `<span class="m-dot" style="background:${esc(me.color)}"></span>` : "")}
       ${menuItem("appearance", "Appearance", `<span class="m-value">${THEME_LABEL[themePref()]}</span>`)}
@@ -3540,12 +3512,6 @@
     const cur = themePref();
     $("s-appearance").innerHTML = ["light", "dark", "system"].map((k) => radioItem(`data-theme-pref="${k}"`, THEME_LABEL[k], k === cur)).join("");
   }
-  function renderLifetime(note) {
-    const cur = CFG.lifetimeDays || 7;
-    $("s-lifetime").innerHTML = (CFG.lifetimeChoices || [1, 7, 30])
-      .map((d) => radioItem(`data-days="${d}"`, `${dayLabel(d)}${d === 7 ? ' <span class="m-sub">Default</span>' : ""}`, d === cur)).join("")
-      + `<p class="m-note" ${note ? `data-kind="${note.kind}"` : ""}>${note ? note.html : "How long the room stays open after you stop friends.dev. Comments are kept either way."}</p>`;
-  }
   function goSettings(page, instant) {
     if (page === "cursor") {
       if (!me.joined) { setSettings(false); openJoin(false); return; }
@@ -3554,7 +3520,6 @@
       body.innerHTML = profileFields(true);
       wireProfile(body, true);
     } else if (page === "appearance") renderAppearance();
-    else if (page === "lifetime") renderLifetime();
     else if (page === "feedback") fbNote(null, "");
     else if (page === "report") rpNote(null, "");
     setSettingsPage(page, instant);
@@ -3579,7 +3544,6 @@
     }
     if (b.hasAttribute("data-leave")) { leaveRoom(); return; }
     if (b.hasAttribute("data-remove-room")) { openRemoveRoom(); return; }
-    if (b.dataset.days) setLifetime(Number(b.dataset.days));
     if (b.dataset.dev === "join") devJoin();
     if (b.dataset.dev === "leave") devLeave();
     if (b.dataset.dev === "wave") { setSettings(false); setTimeout(devWave, 200); }
@@ -3628,8 +3592,8 @@
     setTimeout(() => onMessage({ ...base, state: "editing", message: "" }), 2500);
     setTimeout(() => onMessage({ ...base, state: "done", message: "" }), 7000);
   }
-  // Plan-limit signals a cloud room's relay sends: a notice, and the room-full
-  // close (the local room echoes the code back, so the overlay sees 4429).
+  // Room signals to try in a demo room: a notice, and the room-full close
+  // (the local room echoes the code back, so the overlay sees 4429).
   if (DEV) window.friendsDev = {
     join: devJoin, leave: devLeave, wave: devWave, agent: devAgent,
     notice: (code, text) => onMessage({ t: "notice", code, text }),
@@ -3640,25 +3604,6 @@
     },
     full: () => { onMessage({ t: "notice", code: "room_full", text: "This room is full: up to 10 people." }); try { ws.close(4429, "room full"); } catch (e) {} },
   };
-  let lifetimeBusy = false;
-  function setLifetime(days) {
-    if (lifetimeBusy || days === CFG.lifetimeDays) return;
-    lifetimeBusy = true;
-    const before = CFG.lifetimeDays;
-    CFG.lifetimeDays = days; // the check moves at once; put back if the relay says no
-    renderLifetime();
-    helperFetch("/room/lifetime", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ days }) })
-      .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
-      .then(({ ok, j }) => {
-        if (!ok) throw new Error(j.detail || "Couldn't change it.");
-        renderLifetime({ kind: "ok", html: `Stays open ${dayLabel(days)} after you stop. Comments are kept either way.` });
-      })
-      .catch((err) => {
-        CFG.lifetimeDays = before;
-        renderLifetime({ kind: "err", html: esc(err.message || "Couldn't change it.") });
-      })
-      .then(() => { lifetimeBusy = false; syncSettings(); });
-  }
 
   // Appearance: Light, Dark or System for this overlay only (the page keeps its
   // own). Dark lives in @media (prefers-color-scheme: dark) blocks; a forced
@@ -4401,7 +4346,7 @@
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(m));
   }
   // 4001 removed · 4003 blocked: the host turned this tab away. 4429: the room
-  // is full (a cloud room's plan caps how many people are in it); Retry tries again.
+  // is full; Retry tries again.
   let removedBy = 0;
   let left = false; // you chose Leave room: stay out until you join again
   function connect() {
@@ -4455,7 +4400,7 @@
   }
   // ── Stop and remove room (the host's ⋮ menu) ─────────────────────────────
   // The site's dialog asks first. Removing deletes the room with its comments
-  // and activity (a cloud room's too), lets everyone go and stops Friends.dev
+  // and activity, lets everyone go and stops Friends.dev
   // on the host's computer (POST /room/delete). Files are never touched.
   const rmModal = $("rm-modal");
   const rmGo = $("rm-go");
@@ -4468,7 +4413,7 @@
   function openRemoveRoom() {
     setSettings(false);
     clearTimeout(rmCloseT);
-    $("rm-desc").textContent = `Everyone in it is disconnected, and all its comments and activity are deleted for good${CFG.cloud ? ", in the cloud too" : ""}. Edits already made to files stay in your source.`;
+    $("rm-desc").textContent = `Everyone in it is disconnected, and all its comments and activity are deleted for good. Edits already made to files stay in your source.`;
     rmNote.hidden = true;
     rmGo.disabled = false;
     rmCancel.disabled = false;
@@ -4588,8 +4533,8 @@
     connect();
   }
 
-  // Notices from a cloud room's relay when a plan limit stops something. Say
-  // it once (the same notice again within a few seconds stays quiet).
+  // Notices from the room when it turns something down. Say it once (the same
+  // notice again within a few seconds stays quiet).
   const noticeAt = new Map();
   function onNotice(m) {
     const code = String(m.code || "");
@@ -4693,7 +4638,6 @@
           if (![...helperUser.values()].includes(uid)) { helperAgent.delete(uid); refreshPerson(uid); }
         }
         if (m.role === "helper" && m.conn === linked.conn) { linked = { conn: null, agent: null }; updateMyAgent(); }
-        if (m.host && hostConns.delete(m.conn) && !hostConns.size && CFG.cloud) tellHost(false);
         break;
       case "cursor": {
         const p = peers.get(m.conn);

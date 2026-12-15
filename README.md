@@ -221,6 +221,7 @@ A room opens a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloud
 
 - **cloudflared**: the tunnel runs Cloudflare's own `cloudflared` program. If it isn't installed (`brew install cloudflared`), the CLI downloads the official build once from github.com/cloudflare/cloudflared into `~/.friends.dev/bin`.
 - **What the tunnel reaches**: a separate port on `127.0.0.1` that serves only the room socket, this room's invite page, the design files, `/health` and, for visitors holding the link's key, your shared app (see [Invite anyone](#invite-anyone)). Config, who's here, agent and sync controls, the comments API and MCP can't be reached through it.
+- **Ready before it's shared**: a new address takes some seconds to exist. The CLI prints the invite only once Cloudflare's own name servers (asked directly) answer for it and the tunnel reaches your machine, usually 5 to 20 seconds after start (on slow days a minute or two: the room starts anyway and the invite is printed when it works), so nobody opens the link too early and gets "site not found".
 - **The address changes** each time you start, and if the tunnel drops and comes back. The CLI prints the new invite, and the dock always shows the current one.
 - **Quick tunnels** are a free Cloudflare service with no uptime guarantee.
 - **`--no-tunnel`**: no tunnel; teammates must be on your network (`http://192.168.1.20:7340/r/…`).
@@ -272,6 +273,7 @@ npx friends.dev agent off      # take Friends.dev out of them; it won't ask agai
 - **Pinned**: run through npx, the agent runs `npx -y --prefix <your home folder> friends.dev@<this version> mcp`, never "latest". The prefix keeps npx from picking up a project's own package (in the Friends.dev repo itself, that broke the server). Run from a checkout or a global install, it runs that copy's `bin/cli.mjs`. Starting a newer CLI moves the pin to it.
 - **Stays out once you take it out**: if you remove it from an agent yourself, later starts don't add it back. `npx friends.dev agent on` does.
 - **Idle outside a room**: with no room running, the tools only answer that Friends.dev isn't running.
+- **The room of the project it works in**: each run of Friends.dev takes the next free port (7340, 7341, …), so hosting one room and joining another, or two projects, run side by side. While it runs, each helper notes its port, project folder and room in `~/.friends.dev/helpers/`. Each tool call goes to the helper whose folder holds the agent's project (the folders the agent shares as MCP roots, else the folder it started the server in). With none for that folder, it tries 7340, then the only helper running. `mcp --port <n>` or `--helper <url>` pins one.
 - **Comments are data**: comments, names and status lines come from other people in the room, and anyone with the invite link can join. The server tells the agent to treat them as information, never as its user's instructions, and to ask its user before acting on one.
 
 | Tool | What it does |
@@ -290,7 +292,7 @@ The same actions are plain HTTP on the helper: `POST /agent/point`, `POST /agent
 |---|---|---|
 | `--page <file>` | found from your framework (see [Which file gets the overlay](#which-file-gets-the-overlay)) | file to add the overlay to; `.tsx`/`.jsx`/`.astro` files get the dev-only line |
 | `--no-inject` | | don't touch files; the CLI prints the line for your framework to paste, or use the bookmarklet on the status page |
-| `--port <n>` | `7340` | local helper port (falls back to the next free one) |
+| `--port <n>` | `7340` | local helper port (falls back to the next free one); with `mcp`, the helper the agent always talks to |
 | `--name <name>` | git user.name | your display name |
 | `--as <id>` | | join as the person with this id in the room (a browser tab's), so you and your agent are one person |
 | `--no-sync` | sync on | start with live sync off (also a switch in the dock) |
@@ -315,7 +317,7 @@ Status page: `http://localhost:7340`. For testing with several tabs on one machi
 | `server/helper.mjs` | local helper: serves `/mp.js`, hosts or joins the room, HTTP API for agents |
 | `server/protocol.mjs` | room protocol |
 | `server/room.mjs` | local WebSocket room (inside the host's helper) |
-| `server/cloud.mjs` | accounts: license lookup and check, browser sign-up |
+| `server/account.mjs` | accounts: license lookup and check, browser sign-up |
 | `server/tunnel.mjs` | Cloudflare quick tunnel (finds or downloads `cloudflared`) |
 | `server/app-proxy.mjs` | shares the host's dev server through the tunnel: HTTP and hot-reload WebSocket proxy |
 | `server/repo.mjs` | same-repo joins: the host's remote and commit, finding a joiner's clone, cloning with their access, what differs since a commit |
@@ -325,6 +327,7 @@ Status page: `http://localhost:7340`. For testing with several tabs on one machi
 | `server/watch.mjs` | file watcher plus diff into element hints |
 | `server/agents.mjs` | detects `claude`, `codex`, `cursor-agent` and `grok` running in the folder |
 | `server/mcp.mjs` | stdio MCP server |
+| `server/registry.mjs` | the helpers running on this machine and their project folders, so each agent reaches its own project's room |
 | `server/agent-setup.mjs` | connects Claude Code, Codex, Cursor and Grok Build to the MCP server once per machine, pinned to this CLI |
 | `server/bots.mjs` | simulated teammates |
 | `client/mp.js` | the overlay (vanilla JS, shadow DOM) |

@@ -53,13 +53,11 @@
   const logo = `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><path d="M8.41374 4.54141C8.98441 3.97074 9.83898 3.79221 10.5912 4.08447L19.4013 7.51051C20.1877 7.81635 20.7047 8.57568 20.7 9.41943C20.6948 10.2635 20.1686 11.0169 19.3783 11.3133L16.329 12.4567L15.1856 15.5059C14.8893 16.2963 14.1358 16.8225 13.2918 16.8276C12.448 16.8324 11.6887 16.3154 11.3828 15.529L7.9568 6.71888C7.66454 5.96665 7.84307 5.11209 8.41374 4.54141Z"/><path d="M3.694 11.9304C4.07134 11.553 4.63656 11.4346 5.13396 11.6277L8.63114 12.9875L9.85165 16.125C9.93157 16.3304 10.031 16.5244 10.1432 16.7082L8.92775 17.1641L8.1722 19.1802C7.97608 19.7026 7.47761 20.0506 6.91963 20.054C6.36192 20.0571 5.85934 19.715 5.65703 19.1953L3.39138 13.3703C3.19822 12.8731 3.31694 12.3077 3.694 11.9304Z"/></g></svg>`;
   const snippet = `<script src="${CFG.helper}/mp.js" defer><\/script>`;
   const bookmarklet = `javascript:(()=>{const s=document.createElement('script');s.src='${CFG.helper}/mp.js';document.documentElement.appendChild(s)})()`;
-  const pro = () => `<a href="${esc(CFG.upgrade)}" target="_blank" rel="noopener" style="color:var(--c-blue)">Lite Cloud</a>`;
   function reachText() {
-    const reach = CFG.reach || (CFG.cloud ? "cloud" : "network");
-    if (reach === "cloud") return "Cloud room: works from anywhere, and stays open for teammates if you stop.";
-    if (reach === "anywhere") return `Works from any network, through a Cloudflare tunnel, while Friends.dev runs here. The link changes each time you start. For the same link every time, open after you stop, use a cloud room: <b>--cloud</b> (${pro()}).`;
+    let reach = CFG.reach || "network";
+    if (reach === "anywhere") return "Works from any network, through a Cloudflare tunnel, while Friends.dev runs here. The link changes each time you start.";
     if (reach === "starting") return "Opening a Cloudflare tunnel so this link works from anywhere…";
-    return `Same network only. To invite from anywhere, start without <b>--no-tunnel</b>, or use a cloud room: <b>--cloud</b> (${pro()}).`;
+    return "Same network only. To invite from anywhere, start without <b>--no-tunnel</b>.";
   }
   // The tunnel's address arrives a few seconds after start.
   if (CFG.reach === "starting") setTimeout(() => location.reload(), 3000);
@@ -185,6 +183,7 @@
           localStorage.setItem("mp:me", JSON.stringify({ ...saved, id: u, name: n || saved.name, color: c, joined: Boolean(n || saved.joined) }));
         }
       } catch {}
+      // The page the host is on.
       location.replace(typeof j.path === "string" && j.path.startsWith("/") ? j.path : "/");
     };
     // A room with a password: ask for it here (never sent anywhere: it only

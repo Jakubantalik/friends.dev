@@ -10,16 +10,16 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve, relative, basename, dirname, sep } from "node:path";
 import { execFileSync, spawn } from "node:child_process";
-import { userInfo } from "node:os";
+import { userInfo, homedir } from "node:os";
 import { createInterface } from "node:readline/promises";
 import { startHelper, readPrefs, writePrefs, prefsWriteError } from "../server/helper.mjs";
 import { newRoomId } from "../server/room.mjs";
 import { runMcp } from "../server/mcp.mjs";
 import { hostAgent } from "../server/agents.mjs";
-import { agentStatus, syncAgents, disconnectAgents } from "../server/agent-setup.mjs";
+import { agentStatus, agentStatusIn, realHome, syncAgents, disconnectAgents } from "../server/agent-setup.mjs";
 import { newRoomKey } from "../server/sync.mjs";
 import { openBackups, backupLabel } from "../server/backups.mjs";
-import { findLicense, saveLicense, forgetLicense, isLicense, openCloudRoom, closeCloudRoom, relayUrl, browserLogin, verifyLicense, openCheckout, openPortal, PRICING_PAGE } from "../server/cloud.mjs";
+import { findLicense, REAL_PREFS_SOURCE, saveLicense, forgetLicense, isLicense, relayUrl, browserLogin, verifyLicense } from "../server/account.mjs";
 import { findTarget, injectOverlay, removeOverlay, injectedFiles, manualSteps } from "./inject.mjs";
 
 const CWD = process.cwd();
@@ -59,15 +59,11 @@ function help() {
   ${c.bold("friends.dev")} ${c.dim("— live cursors for people + their coding agents")}
 
   ${c.bold("npx friends.dev")}              start a room; teammates join from anywhere through a Cloudflare tunnel (free account)
-  ${c.bold("npx friends.dev --cloud")}      start a cloud room: same link every time, stays open 7 days after you stop, or 1 or 30 (Lite Cloud)
-  ${c.bold("npx friends.dev close")}        close this project's cloud room now; comments are kept for the next start
-  ${c.bold("npx friends.dev join")} <invite> join a teammate's room (local or cloud, always free, no account);
+  ${c.bold("npx friends.dev join")} <invite> join a teammate's room (always free, no account);
                                when the host allows editing, run it in an empty folder to get the code
                                (your clone of their repo, or a copy) and edit it with your agent
   ${c.bold("npx friends.dev login")} [key]  sign up or sign in; the first room you start does this for you
   ${c.bold("npx friends.dev logout")}       forget the saved key on this machine
-  ${c.bold("npx friends.dev upgrade")}      get Lite Cloud for cloud rooms (--yearly for the yearly plan)
-  ${c.bold("npx friends.dev billing")}      change or cancel your plan, update your card, get invoices
   ${c.bold("npx friends.dev restore")} [file] [n] list the versions live sync replaced in this project, or get one back
   ${c.bold("npx friends.dev stop")}         remove the injected <script> tag
   ${c.bold("npx friends.dev agent")} [on|off] connect your coding agents (Claude Code, Codex, Cursor, Grok Build)
@@ -84,13 +80,10 @@ function help() {
     --bots          add two simulated teammates to try it alone
     --new           start a fresh room (new invite link)
     --key <fd_…>    key for hosting (default: FRIENDS_KEY, then the saved login)
-    --relay <url>   cloud relay (default: https://relay.friends.dev)
     --no-inject     don't touch any file; add the <script> tag yourself
     --no-tunnel     no Cloudflare tunnel: teammates must be on your network
     --app <port|url>  the app to share through the invite link (default: the page your overlay runs on)
     --no-share      don't share your app: the invite link only opens the room
-    --no-preview    cloud rooms: don't keep a preview of your app for teammates while you're away
-                    (on by default for Vite apps and static sites; encrypted with the room key)
     --edit          people with the link can also edit: joining from an empty folder gets them a
                     copy of your code (or your repo's, cloned with their own git access), and
                     their agent's edits land in your files (default: comment only; switch any
@@ -99,7 +92,8 @@ function help() {
                     or change code
     --password <pw> people need this password to open your app or join the room; joiners add
                     --password <pw> to the join command
-    --no-agent-setup  don't offer to connect your coding agents
+    --no-agent-setup  don't offer to connect your coding agents. Run without a terminal (by a
+                    coding agent), Friends.dev never changes their settings anyway: it asks
 `);
 }
 
@@ -115,7 +109,7 @@ function cantSaveNote(code, then) {
   log(c.dim("  Or sign in from your own terminal: npx friends.dev login"));
 }
 
-// Hosting a room, local or cloud, needs a free account. The first time, this
+// Hosting a room needs a free account. The first time, this
 // opens the browser to sign up, waits for the key and saves it, then the room
 // starts as usual. Joining never comes through here.
 async function ensureAccount(args) {
@@ -125,12 +119,14 @@ async function ensureAccount(args) {
     if (check.status !== "invalid") return lic;
     log(`\n  ${c.bold("That license key isn't valid anymore")} ${c.dim(`(from ${lic.source}).`)}`);
     // A key from --key or the environment wins over a saved one, so signing
-    // in again wouldn't help: say where to fix it instead.
-    if (lic.source !== PREFS_SOURCE) {
+    // in again wouldn't help: say where to fix it instead. One read from the
+    // real home folder (HOME points elsewhere) is left as it is: signing in
+    // saves a new key under this HOME, which comes first.
+    if (lic.source === PREFS_SOURCE) forgetLicense();
+    else if (lic.source !== REAL_PREFS_SOURCE) {
       log(c.dim(`  Fix or remove ${lic.source === "--key" ? "the --key value" : lic.source}, then run this again.\n`));
       process.exit(1);
     }
-    forgetLicense();
   }
 
   log("");
@@ -153,68 +149,6 @@ async function ensureAccount(args) {
   return { key: res.license, source: PREFS_SOURCE };
 }
 
-// ── cloud rooms (paid) ───────────────────────────────────────────────────────
-function upsell(detail, url) {
-  log("");
-  log(`  ${c.bold("Cloud rooms are a paid feature")}`);
-  log(`  ${detail || "They're part of Friends.dev Lite Cloud."}`);
-  log(`  Upgrade: ${c.bold("npx friends.dev upgrade")}  ${c.dim(`or ${url || PRICING_PAGE}`)}`);
-  log(c.dim("  Local rooms stay free and work from anywhere through a tunnel: run without --cloud."));
-  log("");
-}
-
-// The account already has its plan's cloud rooms open. Name them by their
-// project folders (this machine knows which room is whose) so one can be closed.
-function roomLimit(err) {
-  const open = err.data?.open || [];
-  const folders = Object.entries(readPrefs().cloudRooms || {});
-  log("");
-  log(`  ${c.bold(`You have ${err.data?.max || open.length} cloud rooms open, the most your plan allows.`)}`);
-  for (const room of open) {
-    const folder = folders.find(([, r]) => r === room)?.[0];
-    log(`    ${folder ? relative(CWD, folder) || "." : c.dim("another machine")}  ${c.dim(room)}`);
-  }
-  log(`  Close one first: ${c.bold("npx friends.dev close")} in its folder. Or run without --cloud for a free local room.`);
-  log("");
-}
-
-async function openCloud(args, lic) {
-  const relay = relayUrl(args.relay);
-  try {
-    const room = await openCloudRoom({
-      relay,
-      license: lic.key,
-      project: CWD,
-      onLost: (err) => {
-        if (err.code === "upgrade_required") upsell(err.message, err.upgrade);
-        else if (err.code === "closed") {
-          log(`\n  ${c.bold("The cloud room was closed")} (by ${c.bold("npx friends.dev close")} or because Lite Cloud ended).`);
-          log(c.dim("  Teammates are disconnected. Comments are kept: start it again with npx friends.dev --cloud"));
-        } else log(`\n  ${c.bold("Cloud room stopped renewing:")} ${err.message}`);
-      },
-    });
-    return room;
-  } catch (err) {
-    if (err.code === "upgrade_required") upsell(err.message, err.upgrade);
-    else if (err.code === "room_limit") roomLimit(err);
-    else if (err.code === "invalid_license" || err.code === "missing_license") {
-      log(`\n  That license key isn't valid (from ${lic.source}). Sign in again: npx friends.dev login\n`);
-    } else {
-      log(`\n  ${err.message}`);
-      log(c.dim("  Run without --cloud for a free local room.\n"));
-    }
-    process.exit(1);
-  }
-}
-
-// "7 days" from the room's lifetime (the owner's pick, else the relay's
-// default); from the expiry for an older relay that doesn't say.
-function lifetimeText(room) {
-  const days = room.lifetimeDays;
-  if (days >= 1) return `${Math.round(days)} day${Math.round(days) === 1 ? "" : "s"}`;
-  const hours = Math.max(1, Math.round((room.expiresAt - Date.now()) / 3600_000));
-  return hours >= 48 ? `${Math.round(hours / 24)} days` : `${hours}h`;
-}
 
 async function login(args) {
   const given = args._[1] || args.key;
@@ -260,39 +194,9 @@ async function login(args) {
   }
   log(`  ${c.green("✓")} Signed in. Key saved to ${PREFS_SOURCE}`);
   log(`  Start a room: ${c.bold("npx friends.dev")}`);
-  if (res.plan === "free") log(c.dim("  Your plan is Free: cloud rooms (--cloud) need Lite Cloud (npx friends.dev upgrade)."));
-  else log(`  Or a cloud room: ${c.bold("npx friends.dev --cloud")}`);
   log("");
 }
 
-// ── billing ──────────────────────────────────────────────────────────────────
-// Both open a Stripe page for the account the saved key belongs to.
-// Close this project's cloud room now. Comments stay for the next start.
-async function closeRoom(args) {
-  const room = readPrefs().cloudRooms?.[CWD];
-  if (!room) {
-    log(`\n  This project has no cloud room. Start one with: ${c.bold("npx friends.dev --cloud")}\n`);
-    return;
-  }
-  const lic = findLicense(args.key);
-  if (!lic) {
-    log(`\n  Sign in first, with the account that started the room: ${c.bold("npx friends.dev login")}\n`);
-    process.exit(1);
-  }
-  try {
-    const res = await closeCloudRoom({ relay: relayUrl(args.relay), license: lic.key, room });
-    log("");
-    log(res.wasOpen ? `  ${c.green("✓")} Closed the cloud room ${c.dim(room)}. Everyone in it was disconnected.` : `  The cloud room ${c.dim(room)} was already closed.`);
-    log(c.dim("  Its comments are kept. npx friends.dev --cloud opens it again, with the same link."));
-    log(c.dim("  If a room is still running in another terminal, stop it there too.\n"));
-  } catch (err) {
-    if (err.code === "not_owner") log(`\n  This room belongs to another account. Sign in with the account that started it: npx friends.dev login --force\n`);
-    else if (err.code === "not_found") log(`\n  The relay doesn't know this room (${room}). Nothing to close.\n`);
-    else if (err.code === "invalid_license" || err.code === "missing_license") log(`\n  That key isn't valid (from ${lic.source}). Sign in again: npx friends.dev login\n`);
-    else log(`\n  ${err.message}\n`);
-    process.exit(1);
-  }
-}
 
 // ── restore: get back a version live sync replaced ──────────────────────────
 // Live sync saves each version of your files it replaces (a teammate's change,
@@ -390,8 +294,31 @@ function printAgentResults(results) {
 // agents found here, so they can point at what they're changing. Later
 // starts keep them pinned to this CLI, quietly. Returns what the live banner
 // says about them.
+//
+// With no terminal to ask in, it's usually a coding agent running this for
+// its user (often a join): nothing is changed, and the banner asks the agent
+// to put the question to its user, with the command for a yes. Without that,
+// a joiner's agent stays out of the room's view and nobody is asked.
 async function agentsOnStart(args) {
   if (args["agent-setup"] === false) return { state: "skipped" };
+  const tty = process.stdin.isTTY && process.stdout.isTTY;
+  const notConnected = (list) => list.filter((a) => a.state !== "connected");
+  // HOME pointed at another folder: an agent's scratch home, in a sandbox
+  // that can't write the real one. The agents' own settings are in the real
+  // home: look there (reading only), change nothing, and say how to connect
+  // them. Its saved answer counts, so a "no" there isn't asked again.
+  const real = realHome();
+  if (resolve(real) !== resolve(homedir())) {
+    let there, answer;
+    try { there = agentStatusIn(real); } catch { there = []; }
+    try { answer = JSON.parse(readFileSync(join(real, ".friends.dev.json"), "utf8")).agentSetup?.answer; } catch {}
+    if (there.length) {
+      const off = notConnected(there);
+      if (!off.length) return { state: "connected", labels: there.map((a) => a.label) };
+      if (answer === "no") return { state: "declined" };
+      return { state: "ask", labels: off.map((a) => a.label), home: real };
+    }
+  }
   let found;
   try { found = agentStatus(); } catch { found = []; }
   if (!found.length) return { state: "none" };
@@ -399,8 +326,12 @@ async function agentsOnStart(args) {
   if (setup.answer === "no") return { state: "declined" };
   const first = setup.answer !== "yes";
   if (first) {
-    // No terminal to ask in (CI, piped): change nothing, point at the command.
-    if (!process.stdin.isTTY || !process.stdout.isTTY) return { state: "ask" };
+    // No terminal to ask in (an agent, CI, piped): change nothing, ask
+    // through the banner.
+    if (!tty) {
+      const off = notConnected(found);
+      return off.length ? { state: "ask", labels: off.map((a) => a.label) } : { state: "connected", labels: found.map((a) => a.label) };
+    }
     const many = found.length > 1;
     log("");
     log(`  ${c.bold(`Connect ${listText(found.map((a) => a.label))} to Friends.dev?`)} ${c.dim("Once, for every project.")}`);
@@ -427,7 +358,14 @@ function agentsBanner(agents) {
   } else if (agents.state === "declined") {
     log(c.dim("  Agents not connected. To let them point at what they're changing: npx friends.dev agent on"));
   } else if (agents.state === "ask") {
-    log(`  ${c.bold("Let your agent point at what it's changing")} ${c.dim("(optional, once):")} npx friends.dev agent on`);
+    // Worded for the agent that ran this as much as for a person: it's the
+    // one reading this, and the question is its user's to answer.
+    const who = listText(agents.labels);
+    const homeArg = agents.home ? `HOME=${/[\s"'$\\]/.test(agents.home) ? JSON.stringify(agents.home) : agents.home} ` : "";
+    log(`  ${c.bold(`Connect ${who} to Friends.dev?`)} ${c.dim("Optional, once for every project: the room then sees what your agent is changing, live, and it can read comments.")}`);
+    log(`    ${c.blue(`${homeArg}npx friends.dev agent on`)}`);
+    if (agents.home) log(c.dim(`    This run's HOME (${homedir()}) isn't your home folder (${agents.home}), so nothing was changed. The command above connects ${agents.labels.length > 1 ? "them" : "it"} there.`));
+    log(c.dim(`    AI agent running this for your user: ask them now, and run it on a yes. It adds Friends.dev to ${agents.labels.length > 1 ? "their" : "its"} settings${agents.home ? " (it needs write access there)" : ""}. Undo: npx friends.dev agent off`));
   } else {
     log(c.dim("  No coding agent found on this machine (Claude Code, Codex, Cursor, Grok Build). Once one is installed: npx friends.dev agent on"));
   }
@@ -474,25 +412,6 @@ function agentCmd(args) {
   log("");
 }
 
-async function billing(args, which) {
-  const lic = findLicense(args.key) || (await ensureAccount(args));
-  try {
-    log("");
-    const url = which === "upgrade"
-      ? await openCheckout({ license: lic.key, plan: args.yearly ? "yearly" : "monthly" })
-      : await openPortal({ license: lic.key });
-    log(`  Opening ${which === "upgrade" ? "checkout" : "your billing page"} in your browser.`);
-    log(c.dim(`  If it doesn't open: ${url}`));
-    if (which === "upgrade") log(c.dim("  Once it's paid, cloud rooms work right away: npx friends.dev --cloud"));
-    log("");
-  } catch (err) {
-    if (err.code === "already_pro") log(`  You're already on Lite Cloud. To change or cancel it: ${c.bold("npx friends.dev billing")}\n`);
-    else if (err.code === "no_billing_customer") log(`  This account has no plan to manage yet. Get Lite Cloud: ${c.bold("npx friends.dev upgrade")}\n`);
-    else if (err.code === "invalid_license") log(`  That key isn't valid (from ${lic.source}). Sign in again: npx friends.dev login\n`);
-    else log(`  ${err.message}\n`);
-    process.exit(1);
-  }
-}
 
 async function run(args, { joining }) {
   const prefs = readPrefs();
@@ -500,16 +419,10 @@ async function run(args, { joining }) {
   let roomId;
   let remote = null;
 
-  let cloud = null;
   let roomKey = null;
   // Hosting needs a free account; joining never does.
   const account = joining ? null : await ensureAccount(args);
-  if (args.cloud && !joining) {
-    cloud = await openCloud(args, account);
-    roomId = cloud.room;
-    const u = new URL(cloud.invite);
-    remote = { protocol: u.protocol, host: u.host };
-  } else if (joining) {
+  if (joining) {
     const raw = args._[1];
     if (!raw) {
       log(`\n  Paste the invite link your teammate sent:\n  ${c.bold("npx friends.dev join http://192.168.1.20:7340/r/coral-1a2b3c4d5e")}\n`);
@@ -541,8 +454,6 @@ async function run(args, { joining }) {
   // The room's name: the project folder until the host renames it in the dock.
   const projectName = basename(CWD) || "My project";
   const roomName = joining ? "" : readPrefs().roomNames?.[roomId] || projectName;
-  // A cloud room keeps its name on the relay; tell it the current one.
-  if (cloud) await cloud.rename(roomName).catch(() => {});
   const agents = await agentsOnStart(args);
   // Joining from an empty folder when the host's repo is one you have (or
   // just cloned into a subfolder project): carry on from that folder. This
@@ -564,9 +475,6 @@ async function run(args, { joining }) {
   };
   const copySince = joining && /^[0-9a-f]{40}$/.test(process.env.FRIENDS_COPY_SINCE || "") ? process.env.FRIENDS_COPY_SINCE : null;
   delete process.env.FRIENDS_COPY_SINCE;
-  // Joining through the relay is a cloud room; any other https address is a
-  // teammate's tunnel.
-  const cloudJoin = Boolean(joining && remote && remote.host === new URL(relayUrl(args.relay)).host);
   let roomRemoved = false;
   const helper = await startHelper({
     root: CWD,
@@ -574,27 +482,23 @@ async function run(args, { joining }) {
     // it and its comments, and Friends.dev stops here.
     onRemoved: () => { roomRemoved = true; shutdown(); },
     onMove: joining ? (dir, env) => { moveTo(dir, env); } : null,
+    // Joined from an empty folder: the code arrived, so this copy now has a
+    // page to put the overlay in (run it, and you see your own edits live,
+    // with everyone's cursors).
+    onCopied: joining ? () => overlayOnCopy() : null,
     copySince,
     // --as <id>: be the person with that id in the room (a browser tab), so
     // you and your agent are one row in the room.
     asUser: joining && /^[a-z0-9-]{4,40}$/.test(args.as || "") ? args.as : null,
     port: Number(args.port) || 7340,
-    hosting: !joining && !cloud,
+    hosting: !joining,
     host: !joining,
     roomName,
     defaultRoomName: projectName,
-    cloudRoom: cloud,
-    // The owner's key: the host's helper shows it to the relay, so joiners
-    // can see the host is online.
-    license: cloud ? account?.key : null,
-    // A cloud room keeps a preview of your app for teammates (--no-preview: off).
-    preview: args.preview !== false,
     roomId,
     remote,
-    // Joining through the relay is a cloud room; any other https address is
-    // a teammate's tunnel.
-    cloud: Boolean(cloud) || cloudJoin,
-    tunnel: !joining && !cloud && args.tunnel !== false,
+    // The host's tunnel: teammates join, and see your app, from anywhere.
+    tunnel: !joining && args.tunnel !== false,
     name,
     key: roomKey,
     sync: args.sync !== false,
@@ -621,26 +525,40 @@ async function run(args, { joining }) {
     helper.watcher.suppress(relative(CWD, target.file));
     if (injectOverlay(target.file, helper.port)) page = target.file;
   }
-  // Wait for the tunnel's address (a few seconds) so the printed invite works
-  // from anywhere.
-  if (!joining && !cloud && args.tunnel !== false) {
+  // The copy from the host arrived after the start (an empty folder then):
+  // add the overlay now. Taken out again when you stop, like any other.
+  function overlayOnCopy() {
+    if (!started) { setTimeout(overlayOnCopy, 200); return; }
+    if (page || args.inject === false) return;
+    const t = findTarget(CWD, args.page);
+    if (!t.file) return;
+    started.watcher.suppress(relative(CWD, t.file));
+    if (!injectOverlay(t.file, started.port)) return;
+    page = t.file;
+    log(`  ${c.green("✓")} Added the overlay to ${c.bold(relative(CWD, page))}${t.framework ? c.dim(` (${t.framework}, dev only)`) : ""}. Run this copy's dev server to see your edits as you make them, with everyone's cursors.`);
+  }
+  // Wait for the tunnel's address to work (usually 5 to 20 seconds) so the
+  // printed invite opens from anywhere.
+  if (!joining && args.tunnel !== false) {
     log(c.dim("\n  Opening a Cloudflare tunnel so teammates can join from anywhere…"));
-    await Promise.race([helper.tunnelReady, new Promise((r) => setTimeout(r, 25000))]);
+    await Promise.race([helper.tunnelReady, new Promise((r) => setTimeout(r, 45000))]);
   }
   log("");
-  const where = helper.config().cloud ? "cloud room" : helper.reach() === "anywhere" && !joining ? "local room, open through a tunnel" : "local room";
+  let where = helper.reach() === "anywhere" && !joining ? "local room, open through a tunnel" : "local room";
   const shownName = joining ? helper.roomName : roomName;
   log(`  ${c.pink("●")} ${c.bold("Friends.dev is live")}  ${shownName ? c.bold(shownName) + "  " : ""}${c.dim(`${joining ? "joined " : ""}${where} ${roomId}`)}`);
   // Joined a teammate's tunnel: their app, live, is one link away. Agents
   // and people should open that, not this helper's status page.
   if (joining && helper.hostApp) {
+    // Agents read this banner: "run the app" means this link, not a local
+    // install of the copy.
+    let seeApp = "— the host's app, live, with everyone's cursors and comments. Open it in a browser:";
+    let runNote = "    Asked to run the app? This link is it, already running: no need to install or start this copy.";
     log("");
-    log(`  ${c.bold("See the app")} ${c.dim(cloudJoin
-      ? "— a preview of the host's app from their last session, with everyone's cursors and comments. Open it in a browser:"
-      : "— the host's app, live, with everyone's cursors and comments. Open it in a browser:")}`);
+    log(`  ${c.bold("See the app")} ${c.dim(seeApp)}`);
     log(`    ${c.blue(helper.hostApp)}`);
+    log(c.dim(runNote));
   }
-  if (cloud) log(c.dim(`    Works from anywhere. Stays open ${lifetimeText(cloud)} after you stop, for teammates still in it. Close it sooner: npx friends.dev close`));
   log("");
   if (page) {
     const fw = target.framework ? c.dim(` (${target.framework}, dev only)`) : "";
@@ -668,11 +586,18 @@ async function run(args, { joining }) {
     log(`    ${c.blue(helper.joinCmd)}`);
     if (shares && access === "edit") log(c.dim("    In an empty folder they get the code: their clone of your repo, or a copy from you."));
     else if (shares) log(c.dim("    Your project isn't copied to them. Let them edit too: --edit, or Sharing settings in the dock."));
-    if (!cloud && reach === "anywhere") log(c.dim("    Works from any network while this runs. The address changes each time you start.\n    Same link every time, open after you stop: --cloud (Lite Cloud)"));
-    else if (!cloud && reach === "starting") log(c.dim("    The tunnel is still starting; the dock shows the from-anywhere link once it's up."));
-    else if (!cloud) {
+    if (reach === "anywhere") log(c.dim("    Works from any network while this runs. The address changes each time you start."));
+    else if (reach === "starting") {
+      // Cloudflare can take a minute or two to publish a new address: print
+      // the from-anywhere invite here once it works.
+      log(c.dim("    The tunnel is still starting; the from-anywhere invite shows up here and in the dock once it works."));
+      helper.tunnelReady.then((st) => {
+        if (st && st.state === "on") log(`\n  ${c.green("✓")} ${c.bold("Tunnel ready")} ${c.dim("— invite from anywhere:")}\n    ${c.blue(helper.joinCmd)}\n`);
+      });
+    }
+    else {
       if (!helper.lan) log(c.dim("    (no network address found — teammates must be on this machine)"));
-      log(c.dim(`    Same network only${args.tunnel === false ? "" : " (the tunnel didn't start)"}. Invite from anywhere: drop --no-tunnel, or --cloud (Lite Cloud)`));
+      log(c.dim(`    Same network only${args.tunnel === false ? "" : " (the tunnel didn't start)"}. Invite from anywhere: drop --no-tunnel`));
     }
   }
   log("");
@@ -699,10 +624,9 @@ async function run(args, { joining }) {
     stopping = true;
     if (roomRemoved) {
       log(`\n  ${c.green("✓")} Room removed: its comments and activity are deleted. Your files are unchanged.`);
-      log(c.dim("  Start a new room any time: npx friends.dev" + (cloud ? " --cloud" : "")));
+      log(c.dim("  Start a new room any time: npx friends.dev"));
     }
     if (page && removeOverlay(page)) log(c.dim(`${roomRemoved ? "" : "\n"}  Removed the overlay from ${relative(CWD, page)}`));
-    cloud?.stopRenewing();
     await helper.stop();
     process.exit(0);
   };
@@ -718,9 +642,6 @@ if (args.help || cmd === "help") help();
 else if (cmd === "start" || cmd === "host") await run(args, { joining: false });
 else if (cmd === "join") await run(args, { joining: true });
 else if (cmd === "login") await login(args);
-else if (cmd === "upgrade") await billing(args, "upgrade");
-else if (cmd === "billing") await billing(args, "billing");
-else if (cmd === "close") await closeRoom(args);
 else if (cmd === "agent") agentCmd(args);
 else if (cmd === "restore") restoreCmd(args);
 else if (cmd === "logout") {
@@ -734,7 +655,10 @@ else if (cmd === "stop") {
   for (const f of removed) log(`  Removed the overlay from ${relative(CWD, f)}`);
   if (!removed.length) log("  Nothing to remove.");
 } else if (cmd === "mcp") {
-  runMcp({ helper: args.helper || `http://localhost:${Number(args.port) || 7340}`, agent: args.agent || hostAgent() });
+  // Without --helper or --port, each call finds the helper of the project
+  // the agent works in (server/mcp.mjs).
+  const pinned = args.helper || (Number(args.port) ? `http://localhost:${Number(args.port)}` : null);
+  runMcp({ helper: pinned, agent: args.agent || hostAgent() });
 } else {
   log(`  Unknown command: ${cmd}`);
   help();

@@ -11,6 +11,7 @@
 // agent and sync controls, comments API, MCP) is reachable through it.
 
 import { spawn, spawnSync } from "node:child_process";
+import { promises as dns } from "node:dns";
 import { existsSync, mkdirSync, chmodSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,9 +69,63 @@ async function download(log) {
   return dest;
 }
 
+// A new quick-tunnel address only exists in DNS some seconds (up to about 20)
+// after cloudflared prints it. Anyone who looks it up before then gets "not
+// found", and their DNS resolver remembers that for a minute (the zone's
+// negative TTL), so an invite shared too early opens nothing. So the address
+// is announced only once Cloudflare's own name servers answer for it, asked
+// directly so no "not found" is left in anyone's cache, and the tunnel
+// reaches this helper (/health).
+let nameServers = null;
+function cloudflareNameServers() {
+  nameServers ??= (async () => {
+    const names = await dns.resolveNs("trycloudflare.com");
+    const ips = (await Promise.all(names.slice(0, 3).map((n) => dns.resolve4(n).catch(() => [])))).flat();
+    if (!ips.length) throw new Error("no name servers");
+    const r = new dns.Resolver({ timeout: 2000, tries: 1 });
+    r.setServers(ips);
+    return r;
+  })().catch((e) => { nameServers = null; throw e; });
+  return nameServers;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// "ok": the address works from anywhere. "dead": Cloudflare's name servers
+// still don't know it after dnsMs (usually it takes 5 to 20 seconds, on slow
+// days a minute or two), so get a new one. "unsure": it couldn't be checked
+// from here (a network that blocks outside DNS, a proxy): announce it anyway.
+export async function waitUntilReachable(url, { gone = () => false, dnsMs = 180000, httpMs = 30000 } = {}) {
+  const host = new URL(url).hostname;
+  let resolver = null;
+  try { resolver = await cloudflareNameServers(); } catch {}
+  if (resolver) {
+    const until = Date.now() + dnsMs;
+    let known = false;
+    while (!known && Date.now() < until && !gone()) {
+      try { known = (await resolver.resolve4(host)).length > 0; } catch {}
+      if (!known) await sleep(1500);
+    }
+    if (!known) return "dead";
+  } else {
+    // Cloudflare's name servers can't be asked from this network: give the
+    // name the time it usually needs before anything looks it up.
+    await sleep(20000);
+  }
+  const until = Date.now() + httpMs;
+  while (Date.now() < until && !gone()) {
+    try {
+      const res = await fetch(url + "/health", { signal: AbortSignal.timeout(5000) });
+      if (res.ok) return "ok";
+    } catch {}
+    await sleep(1000);
+  }
+  return "unsure";
+}
+
 // Starts a quick tunnel to http://127.0.0.1:<port>. onChange({ state, url })
-// fires with state "starting" | "on" | "off" (off carries a reason). A dropped
-// tunnel restarts with backoff; each start gets a new address.
+// fires with state "starting" | "on" | "off" (off carries a reason); "on"
+// waits until the address works (waitUntilReachable). A dropped tunnel
+// restarts with backoff; each start gets a new address.
 export function startTunnel({ port, log = () => {}, onChange = () => {} }) {
   let child = null;
   let stopped = false;
@@ -88,18 +143,41 @@ export function startTunnel({ port, log = () => {}, onChange = () => {} }) {
     }
     if (stopped) return;
     set({ state: "starting", url: null });
-    child = spawn(bin, ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], { stdio: ["ignore", "pipe", "pipe"] });
+    const proc = spawn(bin, ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], { stdio: ["ignore", "pipe", "pipe"] });
+    child = proc;
+    const gone = () => stopped || child !== proc;
     let seen = "";
+    let found = false;
+    let limited = false;
     const scan = (chunk) => {
-      if (current.state === "on") return;
+      if (found) return;
       seen = (seen + chunk.toString()).slice(-8000);
+      // Cloudflare limits how many quick tunnels one network opens in a
+      // while; cloudflared then exits and this tries again, later each time.
+      if (!limited && /status 429/.test(seen)) {
+        limited = true;
+        log(`  Cloudflare is limiting new tunnels from this network for now; trying again in ${Math.round(backoff / 1000)}s…`);
+      }
       const m = seen.match(URL_RE);
-      if (m) { backoff = 2000; set({ state: "on", url: m[0] }); }
+      if (!m) return;
+      found = true;
+      waitUntilReachable(m[0], { gone }).then((result) => {
+        if (gone()) return;
+        if (result === "dead") {
+          // Exiting restarts cloudflared (with backoff) for a new address.
+          log(`  The tunnel address didn't open; getting a new one…`);
+          try { proc.kill(); } catch {}
+          return;
+        }
+        if (result === "unsure") log(`  Couldn't check the tunnel address from here; if the invite doesn't open, wait a few seconds and try again.`);
+        backoff = 2000;
+        set({ state: "on", url: m[0] });
+      });
     };
-    child.stdout.on("data", scan);
-    child.stderr.on("data", scan);
-    child.on("error", (e) => set({ state: "off", url: null, reason: e.message }));
-    child.on("exit", () => {
+    proc.stdout.on("data", scan);
+    proc.stderr.on("data", scan);
+    proc.on("error", (e) => set({ state: "off", url: null, reason: e.message }));
+    proc.on("exit", () => {
       child = null;
       if (stopped) return;
       set({ state: "starting", url: null });

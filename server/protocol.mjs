@@ -1,5 +1,4 @@
-// Room protocol shared by the local room (server/room.mjs, Node) and the cloud
-// relay (a Cloudflare Durable Object, closed source). Pure: no Node or
+// Room protocol of the local room (server/room.mjs). Pure: no Node or
 // Workers APIs beyond the global Web Crypto.
 //
 // Messages are small JSON objects keyed by `t`:
@@ -8,9 +7,7 @@
 //         | thread | activity | sync | room
 //
 // The room's name (`welcome.name`, then `room` when it changes) is set only by
-// the host: through its own helper for a local room, or the relay's
-// license-checked /v1/rooms/:id/name for a cloud room. No peer message can
-// change it.
+// the host, through its own helper. No peer message can change it.
 
 export const ROOM_ID = /^[a-z0-9-]{4,40}$/;
 // Live-sync messages carry encrypted file contents; everything else is tiny.
@@ -26,8 +23,7 @@ export function randomHex(bytes) {
   return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-// Local rooms: 40 bits is plenty on your own network. Cloud rooms are on the
-// public internet, so their id (the only key in the invite link) is 96 bits.
+// 40 bits: the id only names the room; the key in the invite link guards it.
 export function newRoomId(bytes = 5) {
   const w = WORDS[crypto.getRandomValues(new Uint8Array(1))[0] % WORDS.length];
   return `${w}-${randomHex(bytes)}`;
@@ -46,6 +42,7 @@ export function cleanUser(u = {}) {
     agent: clean(u.agent, 16),
   };
 }
+
 
 export function cleanPage(p = {}) {
   return { path: clean(p?.path, 300), title: clean(p?.title, 120) };
@@ -234,9 +231,8 @@ export function handle(peer, msg, room) {
       user: cleanUser(msg.user),
       page: cleanPage(msg.page),
     };
-    // The host's own helper, as the room checked it when it connected (a
-    // local room: the helper's own secret; a cloud room: the owner's key).
-    // Never taken from the message, so nobody else can claim it. Joiners use
+    // The host's own helper, as the room checked it when it connected (the
+    // helper's own secret). Never taken from the message, so nobody else can claim it. Joiners use
     // it to tell whether the host is online.
     if (p.role === "helper" && room.verifiedHost) p.host = true;
     const activity = room.comments ? room.comments.activity.slice(-80) : [];

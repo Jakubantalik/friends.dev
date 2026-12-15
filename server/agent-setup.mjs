@@ -22,7 +22,7 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { join, dirname, delimiter } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -90,7 +90,15 @@ const tomlAdapter = (file, extra) => ({
 });
 
 // ── adapters ─────────────────────────────────────────────────────────────────
-const home = () => homedir();
+// The user's own home folder, from the system rather than $HOME. A coding
+// agent may run Friends.dev with HOME pointed at a scratch folder (its
+// sandbox can't write the real one); the agents' settings are still in the
+// real home.
+export function realHome() {
+  try { return userInfo().homedir || homedir(); } catch { return homedir(); }
+}
+let homeFor = null; // set while agentStatusIn() looks in another home
+const home = () => homeFor || homedir();
 const claudeJson = () => join(home(), ".claude.json");
 const codexToml = () => join(home(), ".codex", "config.toml");
 const cursorJson = () => join(home(), ".cursor", "mcp.json");
@@ -174,6 +182,13 @@ export function agentStatus() {
     if (!ours(cur)) return { ...base, state: "foreign" };
     return { ...base, state: pinned(cur) ? "connected" : "outdated" };
   });
+}
+
+// agentStatus() for another home folder (the real one, when HOME points
+// elsewhere). It only reads.
+export function agentStatusIn(dir) {
+  homeFor = dir;
+  try { return agentStatus(); } finally { homeFor = null; }
 }
 
 function connectOne(a) {

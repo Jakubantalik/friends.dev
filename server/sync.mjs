@@ -12,7 +12,7 @@
 // yours. Every version live sync replaces is saved on your machine first, so
 // `npx friends.dev restore` can bring it back (see backups.mjs).
 // Payloads are AES-256-GCM encrypted with the room key from the invite link's
-// #fragment, so neither the cloud relay nor anyone without the link can read
+// #fragment, so nobody without the link (the tunnel included) can read
 // code. Git stays the source of truth: git operations are never synced.
 //
 // Catching up: when someone joins (or turns sync on), everyone with sync on
@@ -33,7 +33,7 @@ import { addOverlay, stripOverlay, styleOf } from "../bin/inject.mjs";
 const MAX_FILES_PER_FLUSH = 25; // more than this at once = a tool, not an agent
 const FLUSH_MS = 350;
 const MAX_TRACKED = 1000;
-// Encrypted + escaped, this stays under the relay's 1 MiB message limit.
+// Encrypted + escaped, this stays under a 1 MiB WebSocket message limit.
 const MAX_SYNC_BYTES = 384 * 1024;
 
 const MAX_OFFER_FILES = 100; // more than this = a different branch, not work in progress
@@ -80,10 +80,11 @@ function decrypt(key, iv, d) {
 
 // copyPolicy(): "send" (you're the host and copies are on), "off" (host,
 // copies off) or null (not yours to answer). onCopied({ files, from }) runs
-// once a copy you asked for has arrived.
+// once a copy you asked for has arrived. onWrite(file) runs after live sync
+// writes a teammate's version of a file here.
 // acceptEdits(): false keeps teammates' changes out of your files (a
 // comment-only room); yours still go out to them.
-export function createSync({ root, key, me, send, watcher, online = () => true, log = () => {}, copyPolicy = () => null, onCopied = () => {}, acceptEdits = () => true, onRepo = null, route = () => null }) {
+export function createSync({ root, key, me, send, watcher, online = () => true, log = () => {}, copyPolicy = () => null, onCopied = () => {}, onWrite = () => {}, acceptEdits = () => true, onRepo = null, route = () => null }) {
   const debug = process.env.MP_DEBUG ? (...a) => log("  [sync] " + a.join(" ")) : () => {};
   const synced = new Map(); // file → content the room last agreed on
   const origin = new Map(); // file → hash of the version before this session touched it
@@ -210,6 +211,9 @@ export function createSync({ root, key, me, send, watcher, online = () => true, 
       mkdirSync(dirname(p), { recursive: true });
       writeFileSync(p, content);
     }
+    // The watcher stays quiet about this write (above), so tell whoever else
+    // follows the files.
+    onWrite(file);
   }
 
   // Three-way merge with git's own algorithm. Returns { clean, text }.
@@ -402,7 +406,7 @@ export function createSync({ root, key, me, send, watcher, online = () => true, 
 
   // Joining from an empty folder: ask the host for the code, until it comes.
   // With `since` (a commit this folder already has), only what differs. The
-  // host may be offline (a cloud room stays open without them): keep asking,
+  // host may be offline: keep asking,
   // slowly, for as long as this runs, and at once when a helper joins
   // (askCopyNow), so the code arrives as soon as they're back.
   function askCopy({ since = null } = {}) {

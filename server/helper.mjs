@@ -23,7 +23,7 @@ import { startTunnel } from "./tunnel.mjs";
 import { cleanRoomName } from "./protocol.mjs";
 import { createAppProxy, ACCESS_COOKIE, page as guestPage } from "./app-proxy.mjs";
 import { findClone, cloneInto, remoteId, cleanRemote } from "./repo.mjs";
-import { startPreview, relayUploader } from "./preview.mjs";
+import { registerHelper } from "./registry.mjs";
 
 const PKG_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const VERSION = (() => {
@@ -132,7 +132,7 @@ function listen(server, port, tries = 10) {
 export async function startHelper(opts) {
   const { root, port: wantPort = 7340, hosting, roomId, remote, bots = false, log = console.log } = opts;
   const prefs = readPrefs();
-  // The host started the room (local or cloud); everyone else joined it.
+  // The host started the room; everyone else joined it.
   // Only the host invites people and names the room.
   const isHost = Boolean(opts.host);
   // The host's helper shows this to its own room, which marks it as the host.
@@ -192,6 +192,9 @@ export async function startHelper(opts) {
       })
     : null;
   const port = await listen(server, wantPort);
+  // Written down while it runs, so an agent's MCP server finds the helper of
+  // the project it works in, on whichever port this one got.
+  const unregister = registerHelper({ port, root, room: roomId, host: isHost, version: VERSION });
   const lan = lanAddress();
 
   const inviteHost = remote ? remote.host : `${lan || "localhost"}:${port}`;
@@ -200,14 +203,13 @@ export async function startHelper(opts) {
   // helper's status page.
   // The link carries who you are (u, n, c), so the browser that opens it is
   // you, and you and your agent are one person in the room.
-  // A cloud room's invite page opens the host's app preview (relay/src/preview.mjs).
-  const hostApp = () => (!isHost && key && remote && (opts.cloud || remote.protocol === "https:")
+  const hostApp = () => (!isHost && key && remote && (remote.protocol === "https:")
     ? `${remote.protocol}//${remote.host}/r/${roomId}#k=${key}&u=${me.id}` + (asUser ? "" : `&n=${encodeURIComponent(me.name)}&c=${String(me.color || "").replace("#", "")}`)
     : null);
   const inviteProto = remote ? remote.protocol : "http:";
   const lanInvite = `${inviteProto}//${inviteHost}/r/${roomId}`;
   // The room key rides in the #fragment: browsers never send it to a server,
-  // so the relay (or anyone who only knows the room id) can't read synced code.
+  // so the tunnel (or anyone who only knows the room id) can't read synced code.
   const key = validKey(opts.key) ? opts.key : null;
   // Access tokens, worked out from the key (and the room's password, if it
   // has one), so the key itself never travels: "app" opens the host's shared
@@ -221,14 +223,13 @@ export async function startHelper(opts) {
   const roomWsForHelper = remote ? roomWsForBrowser : `ws://127.0.0.1:${port}/r/${roomId}/ws`;
   // A hosted local room can be reached from anywhere through a Cloudflare
   // tunnel; the invite switches to the tunnel's https address once it's up.
-  let tunnelState = opts.tunnel && hosting ? { state: "starting", url: null } : null;
+  let tunnelState = opts.tunnel && (hosting) ? { state: "starting", url: null } : null;
   const invite = () => (tunnelState?.url ? `${tunnelState.url}/r/${roomId}` : lanInvite);
   const inviteWithKey = () => (key ? `${invite()}#k=${key}` : invite());
   const joinCmd = () => `npx friends.dev join ${inviteWithKey()}`;
-  // Who can join: "cloud" (relay), "anywhere" (tunnel, or joined through
-  // one), "starting" (tunnel coming up), or "network" (same network only).
+  // Who can join: "anywhere" (tunnel, or joined through one), "starting"
+  // (tunnel coming up), or "network" (same network only).
   const reach = () => {
-    if (opts.cloud) return "cloud";
     if (remote) return remote.protocol === "https:" ? "anywhere" : "network";
     if (tunnelState) return tunnelState.state === "on" ? "anywhere" : tunnelState.state === "starting" ? "starting" : "network";
     return "network";
@@ -271,7 +272,7 @@ export async function startHelper(opts) {
       delete rest[k];
       return rest;
     };
-    const which = opts.cloudRoom ? "cloudRooms" : "rooms";
+    const which = "rooms";
     writePrefs({
       ...p,
       [which]: p[which]?.[root] === roomId ? without(p[which], root) : p[which],
@@ -358,8 +359,7 @@ export async function startHelper(opts) {
   // ── room connection (keeps presence for /who, sends agent events) ──────────
   let ws = null;
   let state = { peers: [], agents: new Map(), threads: new Map(), connected: false };
-  // Pages people opened or commented on, so a Next.js preview saves them even
-  // when no link leads there (a /blog/[slug] page, say).
+  // Pages people opened or commented on, newest last.
   const pagesSeen = new Set();
   function notePage(page) {
     const path = typeof page === "string" ? page : page?.path;
@@ -370,7 +370,7 @@ export async function startHelper(opts) {
   }
   let backoff = 500;
   // 4001: the host removed you (a page load rejoins) · 4003: blocked ·
-  // 4429: the cloud room is full (a page load or the dock's Retry tries again).
+  // 4429: the room is full (a page load or the dock's Retry tries again).
   let removedBy = 0;
   const noticeAt = new Map();
   const outbox = [];
@@ -380,14 +380,10 @@ export async function startHelper(opts) {
   };
   let passwordBlocked = false;
   // Proof that this is the host's own helper, so the room can tell joiners
-  // whether the host is online. A local room: a secret only this process
-  // knows. A cloud room: the owner's key, which the relay checks against the
-  // key that opened the room (it already gets it every renewal).
+  // whether the host is online: a secret only this process knows.
   const hostHeaders = () => !isHost ? {}
-    : opts.cloudRoom ? (/^fd_[0-9a-f]{40}$/.test(opts.license || "") ? { authorization: "Bearer " + opts.license } : {})
     : { "x-friends-host": hostSecret };
-  // Joiners: is the host's helper in the room? Cloud rooms stay open while
-  // the host is away; the code and edits wait for them.
+  // Joiners: is the host's helper in the room? Code and edits wait for them.
   let hostConns = new Set();
   let hostOnline = true;
   let toldHost = null; // what we last told the joiner: null (nothing yet), "offline", "online"
@@ -449,7 +445,6 @@ export async function startHelper(opts) {
       } else if (m.t === "join") { state.peers.push(m.peer); notePage(m.peer?.page); adoptBrowserSelf(); }
       else if (m.t === "leave") {
         state.peers = state.peers.filter((p) => p.conn !== m.conn);
-        if (m.host && hostConns.delete(m.conn) && !hostConns.size && opts.cloud) { hostOnline = false; tellHost(false); }
       }
       else if (m.t === "user") {
         const p = state.peers.find((x) => x.conn === m.conn);
@@ -471,8 +466,8 @@ export async function startHelper(opts) {
         sync?.offerChanges();
         sync?.askCopyNow();
       } else if (m.t === "notice") {
-        // A cloud room's plan limit stopped something (too many open threads,
-        // live sync over its rate). Room full is said by the close below.
+        // The room turned something down (a comment in a view-only room, or
+        // a limit). Room full is said by the close below.
         const code = String(m.code || "");
         const text = typeof m.text === "string" ? m.text.trim().slice(0, 240) : "";
         if (code !== "room_full" && text && Date.now() - (noticeAt.get(code) || 0) > 30_000) {
@@ -555,10 +550,8 @@ export async function startHelper(opts) {
     return msg;
   }
 
-  let preview = null; // a cloud room host's preview for teammates (below)
   const watcher = startWatcher(root, (edit) => {
     sync?.onLocalEdit(edit);
-    preview?.schedule();
     // git checkout / pull, formatters: not an agent at work.
     if (edit.bulk || edit.deleted) return;
     // Coalesce bursts (an agent writing several files) to ~3 events/second.
@@ -599,14 +592,13 @@ export async function startHelper(opts) {
       // and keep teammates' edits out of your files.
       copyPolicy: (id) => (isHost ? (accessFor(id) === "edit" ? "send" : accessFor(id)) : null),
       acceptEdits: (id) => !isHost || accessFor(id) === "edit",
-      // Who your changes go to: only people who may edit. A cloud room's
-      // relay doesn't route by person, so there it's everyone or nobody.
+      // Who your changes go to: only people who may edit.
       route: () => {
         if (!isHost) return null;
         const lowered = [...personAccess].filter(([, a]) => a !== "edit").map(([id]) => id);
         const raised = [...personAccess].filter(([, a]) => a === "edit").map(([id]) => id);
-        if (access === "edit") return !lowered.length ? null : opts.cloud ? false : { except: lowered };
-        return raised.length && !opts.cloud ? { only: raised } : false;
+        if (access === "edit") return !lowered.length ? null : { except: lowered };
+        return raised.length ? { only: raised } : false;
       },
       // The host's project is a git repo: join from your own clone if you
       // have one (the CLI restarts there), else clone it with your git access
@@ -639,7 +631,8 @@ export async function startHelper(opts) {
         if (since) log(`  Got ${from}'s changes on top of the clone: ${files} ${files === 1 ? "file" : "files"}${skipped ? ` (${skipped} too large to copy)` : ""}.`);
         else log(`  Got a copy of the code from ${from}: ${files} ${files === 1 ? "file" : "files"}${skipped ? ` (${skipped} too large to copy)` : ""}.`);
         log(`  Your agent can edit it here; every change shows up in ${from}'s app, live.`);
-        if (remote?.protocol === "https:") log(`  See the app: ${remote.protocol}//${remote.host}/r/${roomId}#k=${key}`);
+        // The CLI adds the overlay to this copy now that it has a page.
+        opts.onCopied?.();
       },
     });
     if (opts.sync) sync.setEnabled(true);
@@ -650,16 +643,6 @@ export async function startHelper(opts) {
     else if (!isHost && emptyFolder(root)) sync.askCopy();
   }
 
-  // A cloud room's host keeps a preview of the app in the room, so teammates
-  // who open the invite link while the host is away still see it (encrypted
-  // with the room key; see server/preview.mjs). --no-preview turns it off.
-  if (isHost && opts.cloudRoom && key && remote && opts.preview !== false && /^fd_[0-9a-f]{40}$/.test(opts.license || "")) {
-    preview = startPreview({
-      root, roomId, roomKey: key, log,
-      paths: () => [...pagesSeen, ...[...state.threads.values()].map((t) => t.page?.path)],
-      upload: relayUploader({ relay: `${remote.protocol}//${remote.host}`, roomId, license: opts.license }),
-    });
-  }
 
   // The overlay's Feedback form, passed on to the Friends.dev API (the same
   // endpoint as the site's ⋮ menu). From your own tabs (/feedback) and from
@@ -720,14 +703,8 @@ export async function startHelper(opts) {
       sharedApp: isHost && sharing() ? { origin: appOrigin?.origin || null, pinned: Boolean(appPinned) } : null,
       sharing: isHost ? sharingState() : null,
       hosting: Boolean(hosting),
-      cloud: Boolean(opts.cloud),
       // A demo room (--bots): the overlay shows its developer controls.
       bots: Boolean(bots),
-      // How long the host's cloud room stays open after they stop (days), and
-      // the choices the settings offer. Null for local rooms and guests.
-      lifetimeDays: isHost && opts.cloudRoom ? opts.cloudRoom.lifetimeDays || 7 : null,
-      lifetimeChoices: [1, 7, 30],
-      upgrade: "https://friends.dev/pricing.html",
       me: { ...me, agent: effectiveAgent(), hostAgent: detected },
       agents: AGENT_LABELS,
       running: detectAgents(),
@@ -757,11 +734,7 @@ export async function startHelper(opts) {
       reach: "anywhere",
       syncAvailable: false,
       hosting: false,
-      cloud: false,
       bots: false,
-      lifetimeDays: null,
-      lifetimeChoices: [1, 7, 30],
-      upgrade: "https://friends.dev/pricing.html",
       me: { id: null, name: "", color: null, agentChoice: "none", agent: "none", hostAgent: null },
       agents: AGENT_LABELS,
       running: [],
@@ -788,8 +761,16 @@ export async function startHelper(opts) {
       secondsAgo: Math.round((Date.now() - a.ts) / 1000),
     }));
     const s = sync?.status();
+    // Joined a teammate's room: their app, to open (the agent's answer to
+    // "run the app", rather than starting this copy).
+    const app = hostApp();
+    let appNote = "The host's app, running live, with everyone's cursors and comments. Open it in a browser; there's no need to install or start this copy.";
+    const appInfo = app ? {
+      app,
+      appNote,
+    } : {};
     return {
-      room: roomId, roomName, host: isHost, ...(isHost ? { invite: invite() } : {}), reach: reach(), you: me.name, people: [...people.values()], agents,
+      room: roomId, roomName, host: isHost, ...(isHost ? { invite: invite() } : {}), ...appInfo, reach: reach(), you: me.name, people: [...people.values()], agents,
       liveSync: s ? { on: s.enabled, conflicts: s.conflicts.map((c) => c.file) } : { on: false, available: false },
     };
   }
@@ -818,7 +799,7 @@ export async function startHelper(opts) {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
     const pageConfig = local
       ? { ...config(), joinCmd: joinCmd(), viewingRoom }
-      : { room: roomId, roomName, viewingRoom, cloud: Boolean(opts.cloud), reach: reach(), hosting: false, host: false, version: VERSION, appShared: sharing(), password: passwordOn };
+      : { room: roomId, roomName, viewingRoom, reach: reach(), hosting: false, host: false, version: VERSION, appShared: sharing(), password: passwordOn };
     res.end(landing().replace("/*__CONFIG__*/null", JSON.stringify(pageConfig).replace(/</g, "\\u003c")));
   }
   const ownRoomPage = (url) => {
@@ -936,37 +917,17 @@ export async function startHelper(opts) {
       if (!isHost) return json(403, { error: "host_only", detail: "Only the host can rename this room." });
       const b = await readBody(req);
       const next = cleanRoomName(b.name) || cleanRoomName(opts.defaultRoomName || "") || roomId;
-      if (opts.cloudRoom) {
-        try { await opts.cloudRoom.rename(next); } catch (err) {
-          return json(502, { error: err.code || "relay_failed", detail: err.message || "Couldn't reach the relay." });
-        }
-      } else rooms?.setName(next);
+      rooms?.setName(next);
       roomName = next;
       writePrefs({ ...readPrefs(), roomNames: { ...(readPrefs().roomNames || {}), [roomId]: next } });
       log(`  Room renamed to "${next}"`);
       return json(200, { name: next });
     }
 
-    // How long the cloud room stays open after the host stops (settings, host
-    // only). Local rooms close with the helper, so there is nothing to set.
-    if (req.method === "POST" && url.pathname === "/room/lifetime") {
-      if (!isHost) return json(403, { error: "host_only", detail: "Only the host can change this." });
-      if (!opts.cloudRoom) return json(409, { error: "cloud_only", detail: "Only cloud rooms (Lite Cloud) stay open after you stop." });
-      const b = await readBody(req);
-      const days = Number(b.days);
-      if (![1, 7, 30].includes(days)) return json(400, { error: "invalid_days", detail: "Pick 1, 7 or 30 days." });
-      if (typeof opts.cloudRoom.setLifetime !== "function") return json(501, { error: "not_supported", detail: "Update friends.dev to change this." });
-      try { await opts.cloudRoom.setLifetime(days); } catch (err) {
-        return json(502, { error: err.code || "relay_failed", detail: err.message || "Couldn't reach the relay." });
-      }
-      opts.cloudRoom.lifetimeDays = days;
-      log(`  Cloud room now stays open ${days} ${days === 1 ? "day" : "days"} after you stop`);
-      return json(200, { days });
-    }
 
     // Host only: stop and remove the room (the dock's ⋮ menu, after a
-    // confirm). Everyone is let go and its comments and activity are deleted:
-    // a local room's file here, a cloud room's on the relay. This project
+    // confirm). Everyone is let go and its comments and activity are deleted
+    // (the room's file here). This project
     // forgets the room, so the next start opens a new one with a new link.
     // Files are never touched: edits already made stay in the source, and
     // live sync's backups stay in ~/.friends.dev/sync. Then Friends.dev stops
@@ -974,18 +935,8 @@ export async function startHelper(opts) {
     if (req.method === "POST" && url.pathname === "/room/delete") {
       if (!isHost) return json(403, { error: "host_only", detail: "Only the host can remove this room." });
       if (removingRoom) return json(409, { error: "removing", detail: "The room is already being removed." });
-      if (opts.cloudRoom && typeof opts.cloudRoom.remove !== "function") return json(501, { error: "not_supported", detail: "Update friends.dev to remove this room." });
       removingRoom = true;
-      if (opts.cloudRoom) {
-        try { await opts.cloudRoom.remove(); } catch (err) {
-          removingRoom = false;
-          // A relay from before rooms could be removed answers 404 here.
-          const detail = err.code === "not_found"
-            ? "The cloud relay can't remove rooms yet. Nothing was deleted."
-            : err.message || "Couldn't reach the relay. Nothing was deleted.";
-          return json(502, { error: err.code || "relay_failed", detail });
-        }
-      } else if (rooms) {
+      if (rooms) {
         rooms.closeAll(4404, "room removed");
         roomStore.remove(roomId);
       }
@@ -1032,10 +983,8 @@ export async function startHelper(opts) {
     }
 
     // Host only: remove someone from the room, or block them until you stop.
-    // Local rooms only for now: a cloud room's relay doesn't take this yet.
     if (req.method === "POST" && url.pathname === "/room/remove") {
       if (!isHost) return json(403, { error: "host_only", detail: "Only the host can remove people." });
-      if (!rooms) return json(501, { error: "cloud_room", detail: "Removing people from cloud rooms isn't ready yet." });
       const b = await readBody(req);
       const id = typeof b.id === "string" ? b.id.slice(0, 40) : "";
       if (!id) return json(400, { error: "no_id", detail: "Who should be removed?" });
@@ -1177,12 +1126,14 @@ export async function startHelper(opts) {
       if (get && serveDesign(req, url, res)) return;
       own(res, 404, "text/plain", "not found");
     });
-    rooms.attach(publicServer, (req, socket, head) => {
+    const otherUpgrade = (req, socket, head) => {
       // The shared app's own sockets (hot reload), for guests with access.
       if (sharing() && hasAccess(req)) { appProxy.upgrade(req, socket, head); return; }
       socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
       socket.destroy();
-    });
+    };
+    if (rooms) rooms.attach(publicServer, otherUpgrade);
+    else publicServer.on("upgrade", otherUpgrade);
     publicServer.listen(0, "127.0.0.1", () => {
       let lastUrl = null;
       tunnel = startTunnel({
@@ -1202,7 +1153,7 @@ export async function startHelper(opts) {
   const stopBots = bots ? startBots(roomWsForHelper) : null;
 
   async function stop() {
-    preview?.stop();
+    unregister();
     for (const [id, m] of lastByAgent) send({ ...m, id, state: "gone" });
     await new Promise((r) => setTimeout(r, 120));
     stopBots?.();

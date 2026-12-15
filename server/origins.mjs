@@ -1,5 +1,4 @@
-// Which web pages may talk to a room. Shared by the local helper and the
-// cloud relay (no Node-only imports here).
+// Which web pages may talk to a room. No Node-only imports here.
 //
 // Browsers always send an Origin header on a WebSocket handshake and a page
 // can't fake it, so checking it stops a random site you have open from
