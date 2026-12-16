@@ -199,8 +199,11 @@
     -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
     /* The site's ⋮ menu surface (site/styles.css .tl-menu), used by the dock cards. */
     --pop-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.05), 0 4px 42px rgba(0, 0, 0, 0.06);
+    /* Descriptive text in the popovers and menus (Figma: Inter 12/18, #525252). */
+    --c-desc: #525252;
   }
   @media (prefers-color-scheme: dark) {
+    :host { --c-desc: #b1b1b1; }
     :host { --pop-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 6px rgba(0, 0, 0, 0.2), 0 4px 42px rgba(0, 0, 0, 0.32),
       inset 0 0 0 1px rgba(255, 255, 255, 0.04), inset 0 1px 0 0 rgba(255, 255, 255, 0.03); }
   }
@@ -548,7 +551,21 @@
      moves to is right from the start (no bounce once the width settles). */
   .settings .pop-slide > .t-page { right: auto; width: var(--s-narrow); }
   .settings .pop-slide > .t-page[data-page-id="cursor"], .settings .pop-slide > .t-page[data-page-id="feedback"],
-  .settings .pop-slide > .t-page[data-page-id="report"] { width: var(--s-wide); }
+  .settings .pop-slide > .t-page[data-page-id="report"], .settings .pop-slide > .t-page[data-page-id="rooms"] { width: var(--s-wide); }
+  /* All my rooms: a row per room (name, what it is, how long it's run) with
+     its Stop button. Stop arms on the first click and stops on the second. */
+  .rooms { display: flex; flex-direction: column; }
+  .rooms .m-desc { padding: 6px 8px 0; }
+  .room-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 2px 4px 8px; }
+  .room-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .room-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 13px; line-height: 16px; color: var(--c-text); }
+  .room-name b { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .room-tag { flex: none; font-size: 11px; line-height: 14px; color: var(--c-text-faint); }
+  .room-sub { font-size: 12px; line-height: 15px; color: var(--c-text-mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .room-row .btn-sec { flex: none; min-width: 64px; }
+  .room-row .btn-sec.is-confirm { color: var(--c-danger); }
+  .room-row .btn-sec[disabled] { opacity: 0.6; cursor: default; scale: 1; }
+  .rooms > .m-note { margin: 6px 8px 4px; }
   .m-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: 8px;
     background: transparent; color: var(--c-text); font-size: 13px; font-weight: 400; line-height: 16px; text-align: left; cursor: pointer;
     transition: background 0.1s ease; }
@@ -560,8 +577,8 @@
      (same height and padding as the rest), then its own line of help text. */
   .m-group { display: flex; flex-direction: column; }
   /* Descriptive text (notes and explanations under a title or setting) all
-     reads like this: 12px on 16px, in --c-label. */
-  .m-desc { margin: 0; padding: 0 8px 8px; font-size: 12px; line-height: 16px; color: var(--c-label); text-wrap: pretty; }
+     reads like this: 12px on 18px, in --c-desc. */
+  .m-desc { margin: 0; padding: 0 8px 8px; font-size: 12px; font-weight: 400; line-height: 18px; color: var(--c-desc); text-wrap: pretty; overflow-wrap: break-word; }
   /* Blue links: the site's footnote-link style (a quiet underline 3px below
      the text that firms up on hover), in blue. */
   .m-desc a, .p-foot a, .m-note a { color: var(--c-blue); font-weight: inherit; cursor: pointer;
@@ -578,7 +595,7 @@
   .m-chev svg, .m-check svg { width: 16px; height: 16px; display: block; }
   .m-check { visibility: hidden; color: var(--c-text); }
   .m-item[aria-checked="true"] .m-check { visibility: visible; }
-  .m-note { margin: 6px 8px 4px; font-size: 12px; font-weight: 400; line-height: 16px; color: var(--c-label); }
+  .m-note { margin: 6px 8px 4px; font-size: 12px; font-weight: 400; line-height: 18px; color: var(--c-desc); text-wrap: pretty; overflow-wrap: break-word; }
   .m-note[data-kind="ok"] { color: var(--c-success); }
   .m-note[data-kind="err"] { color: var(--c-danger); }
   .m-note[hidden] { display: none; }
@@ -689,7 +706,7 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sync-sub.is-warn { color: #a3700a; }
   .sync-sub.wrap { white-space: normal; }
-  .inv-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--c-label); }
+  .inv-note { margin: 0; font-size: 12px; font-weight: 400; line-height: 18px; color: var(--c-desc); text-wrap: pretty; overflow-wrap: break-word; }
   /* Each invite tab's own note, under both pages. */
   .inv-notes[data-page="link"] > [data-note="email"], .inv-notes[data-page="email"] > [data-note="link"] { display: none; }
 
@@ -906,9 +923,9 @@
   .p-empty { margin: auto; padding: 32px 28px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
   .p-empty b { font-size: 13px; font-weight: 600; color: var(--c-text); }
   .p-empty span { font-size: 12px; font-weight: 400; line-height: 16px; color: var(--c-label); }
-  .p-foot { padding: 10px 14px 12px; border-top: 1px solid var(--c-line); font-size: 12px; line-height: 16px; font-weight: 400; color: var(--c-label); }
-  /* The room note under the shortcuts: .m-desc's type (12px on 16px in --c-label, set on .p-foot), in balanced lines like the old ⋮ menu note. */
-  .p-foot .host-note { display: block; margin-top: 6px; line-height: 16px; text-wrap: balance; }
+  .p-foot { padding: 10px 14px 12px; border-top: 1px solid var(--c-line); font-size: 12px; line-height: 18px; font-weight: 400; color: var(--c-desc); overflow-wrap: break-word; }
+  /* The room note under the shortcuts: .m-desc's type (12px on 18px in --c-desc, set on .p-foot), in balanced lines like the old ⋮ menu note. */
+  .p-foot .host-note { display: block; margin-top: 6px; line-height: 18px; text-wrap: balance; }
   .p-foot .host-note a, .m-desc a.own-line { display: block; width: fit-content; margin-top: 4px; }
 
 
@@ -953,6 +970,7 @@
       <div class="t-page is-active" data-page-id="menu" id="s-menu" role="menu"></div>
       <div class="t-page" data-page-id="cursor" inert>${BACK("Your cursor")}<div class="pop-body" id="s-cursor"></div></div>
       <div class="t-page" data-page-id="appearance" inert>${BACK("Appearance")}<div id="s-appearance" role="menu"></div></div>
+      <div class="t-page" data-page-id="rooms" inert>${BACK("All my rooms")}<div class="rooms" id="s-rooms"></div></div>
       <div class="t-page" data-page-id="feedback" inert>${BACK("Feedback")}
         <form class="fb" id="s-feedback" novalidate>
           <textarea class="fb-input" rows="6" maxlength="2000" placeholder="Share your feedback, idea or comment" aria-label="Your feedback"></textarea>
@@ -2019,6 +2037,8 @@
   }
   toastsEl.addEventListener("click", (e) => {
     if (e.target.closest("[data-rejoin]")) location.reload();
+    const unlink = e.target.closest("[data-unlink]");
+    if (unlink) { send({ t: "unlink" }); closeToast(unlink.closest(".toast")); }
     const again = e.target.closest("[data-retry]");
     if (again) { closeToast(again.closest(".toast")); retryFullRoom(); }
   });
@@ -2954,8 +2974,8 @@
   function hostNote() {
     // Under the shortcuts in the people popover.
     return CFG.host
-      ? "This free room runs on your laptop and closes for everyone when you stop Friends.dev. Its comments stay saved here, so start again and they're all back."
-      : "This free room runs on the host's laptop and closes for everyone when they stop Friends.dev. Its comments stay saved there, so they're all back when the host starts again.";
+      ? "This room runs on your machine and closes for everyone when you stop Friends.dev. Its comments stay saved here, so start again and they're all back."
+      : "This room runs on the host's machine and closes for everyone when they stop Friends.dev. Its comments stay saved there, so they're all back when the host starts again.";
   }
   // The invite (with its key) comes from /invite, never /mp.js. A tunnel's
   // address arrives a few seconds after start and changes if it restarts, so
@@ -3443,7 +3463,7 @@
   let settingsFrom = null; // "people" when a page was opened from the people card
   let sPage = "menu";
   let sResetT = 0;
-  const WIDE_PAGES = new Set(["cursor", "feedback", "report"]);
+  const WIDE_PAGES = new Set(["cursor", "feedback", "report", "rooms"]);
   const THEME_LABEL = { light: "Light", dark: "Dark", system: "System" };
   const dayLabel = (d) => `${d} ${d === 1 ? "day" : "days"}`;
   function syncSettings(instant) {
@@ -3520,6 +3540,7 @@
     $("s-menu").innerHTML = `
       ${menuItem("cursor", "Your cursor", me.joined ? `<span class="m-dot" style="background:${esc(me.color)}"></span>` : "")}
       ${menuItem("appearance", "Appearance", `<span class="m-value">${THEME_LABEL[themePref()]}</span>`)}
+      ${CFG.helper && !GUEST ? menuItem("rooms", "All my rooms") : ""}
       ${life}
       ${GUEST && !CFG.feedback ? "" : `<div class="menu-divider"></div>
       ${menuItem("feedback", "Feedback")}
@@ -3537,6 +3558,86 @@
   function radioItem(attrs, label, on) {
     return `<button type="button" class="m-item" role="menuitemradio" aria-checked="${on}" ${attrs}><span class="m-label">${label}</span><span class="m-check">${ICON_TICK}</span></button>`;
   }
+  // ── All my rooms: every room Friends.dev runs on this machine, hosted or
+  // joined, and the rooms your account hosts on other machines (the
+  // helper's /rooms/mine). A room on another machine stops at its next
+  // report to the account, within 30 seconds; the list looks again until then.
+  const rm = { data: null, err: false, note: null, armed: null, armT: 0, busy: new Set(), pollT: 0 };
+  function loadRooms() {
+    clearTimeout(rm.pollT);
+    return helperFetch("/rooms/mine")
+      .then((r) => { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+      .then((d) => { rm.data = d; rm.err = false; })
+      .catch(() => { rm.err = true; })
+      .then(() => {
+        renderRooms();
+        if (settingsOpen && sPage === "rooms" && (rm.data?.elsewhere || []).some((r) => r.stopping)) rm.pollT = setTimeout(loadRooms, 4000);
+      });
+  }
+  function roomSince(t) {
+    if (!t) return "";
+    const a = ago(t);
+    return a === "now" ? "just started" : /\d[mhd]$/.test(a) ? `started ${a} ago` : `started ${a}`;
+  }
+  function roomRow(key, name, tag, sub, stopping) {
+    const busy = stopping || rm.busy.has(key), armed = !busy && rm.armed === key;
+    return `<div class="room-row">
+      <span class="room-text"><span class="room-name"><b>${esc(name)}</b>${tag ? `<span class="room-tag">${tag}</span>` : ""}</span>
+      <span class="room-sub">${sub}</span></span>
+      <button type="button" class="btn-sec sm${armed ? " is-confirm" : ""}" data-stop-room="${esc(key)}"${busy ? " disabled" : ""}
+        aria-label="${busy ? "Stopping" : armed ? "Confirm: stop" : "Stop"} ${esc(name)}">${busy ? "Stopping…" : armed ? "Stop room" : "Stop"}</button>
+    </div>`;
+  }
+  function renderRooms() {
+    const el = $("s-rooms");
+    if (!el) return;
+    const focusKey = root.activeElement && el.contains(root.activeElement) ? root.activeElement.dataset.stopRoom : null;
+    const d = rm.data;
+    let html = "";
+    if (!d) html = `<p class="m-note">${rm.err ? "Couldn’t reach Friends.dev on this machine." : "Looking for your rooms…"}</p>`;
+    else {
+      const here = d.here.map((r) => roomRow("p" + r.port, r.name, r.here ? "This room" : "",
+        [r.role === "host" ? "Hosting" : "Joined", r.folder !== r.name ? esc(r.folder) : "", roomSince(r.started)].filter(Boolean).join(" · ")));
+      const away = d.elsewhere.map((r) => roomRow("i" + r.id, r.name, "",
+        [r.stopping ? "Stopping" : "Hosting", esc(r.machine || "another machine"), roomSince(r.started)].filter(Boolean).join(" · "), r.stopping));
+      if (here.length) html += `<div class="m-desc">On this machine</div>${here.join("")}`;
+      if (away.length) html += `<div class="m-desc">On your other machines</div>${away.join("")}`;
+      if (!here.length && !away.length) html += `<p class="m-note">No rooms running.</p>`;
+      if (rm.note) html += `<p class="m-note" data-kind="err" role="status">${esc(rm.note)}</p>`;
+      html += `<p class="m-note">Stopping a room you host closes it for everyone; its comments stay saved. Stopping one you joined takes you and your agent out of it.${d.account === "offline" ? " Couldn’t reach your account, so rooms on your other machines aren’t listed." : ""}</p>`;
+    }
+    el.innerHTML = html;
+    if (focusKey) { const b = el.querySelector(`[data-stop-room="${CSS.escape(focusKey)}"]`); if (b && !b.disabled) b.focus({ preventScroll: true }); }
+  }
+  function stopRoomRow(key) {
+    if (rm.busy.has(key)) return;
+    if (rm.armed !== key) {
+      rm.armed = key;
+      rm.note = null;
+      clearTimeout(rm.armT);
+      rm.armT = setTimeout(() => { if (rm.armed === key) { rm.armed = null; renderRooms(); } }, 3000);
+      renderRooms();
+      return;
+    }
+    rm.armed = null;
+    rm.busy.add(key);
+    renderRooms();
+    const body = key[0] === "p" ? { port: Number(key.slice(1)) } : { id: key.slice(1) };
+    helperFetch("/rooms/mine/stop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}));
+        // Already gone counts as stopped.
+        if (!r.ok && r.status !== 404) throw new Error(d.detail || "Couldn’t stop it. Try again.");
+        return d;
+      })
+      .then((d) => {
+        // This room: its helper stops now, and the page shows the room closed.
+        if (d.here) return true;
+        return new Promise((res) => setTimeout(res, 700)).then(loadRooms);
+      })
+      .catch((e) => { rm.note = e.message || "Couldn’t stop it. Try again."; })
+      .then((stays) => { if (stays !== true) { rm.busy.delete(key); renderRooms(); } });
+  }
   function renderAppearance() {
     const cur = themePref();
     $("s-appearance").innerHTML = ["light", "dark", "system"].map((k) => radioItem(`data-theme-pref="${k}"`, THEME_LABEL[k], k === cur)).join("");
@@ -3549,6 +3650,7 @@
       body.innerHTML = profileFields(true);
       wireProfile(body, true);
     } else if (page === "appearance") renderAppearance();
+    else if (page === "rooms") { rm.note = null; renderRooms(); loadRooms(); }
     else if (page === "feedback") fbNote(null, "");
     else if (page === "report") rpNote(null, "");
     setSettingsPage(page, instant);
@@ -3563,6 +3665,7 @@
     const b = e.target.closest && e.target.closest("button");
     if (!b) return;
     if (b.hasAttribute("data-back")) { settingsBack(); return; }
+    if (b.dataset.stopRoom) { stopRoomRow(b.dataset.stopRoom); return; }
     if (b.dataset.go) { goSettings(b.dataset.go); return; }
     if (b.dataset.themePref) {
       // As on the site: pick and the menu closes.
@@ -4396,6 +4499,7 @@
     ws.onclose = (ev) => {
       connected = false;
       for (const conn of [...peers.keys()]) removePeer(conn);
+      if (ev.code === 4002) { if (!left) leaveRoom(true); return; }
       if (ev.code === 4001 || ev.code === 4003) {
         removedBy = ev.code;
         for (const id of [...agents.keys()]) dropAgent(id);
@@ -4531,14 +4635,19 @@
   // Leave room (the ⋮ menu): this tab drops out of the room and goes back to
   // how it was before you joined. Your name and color are kept for next time;
   // the pill's Join brings you back. (A helper you run keeps its own place.)
-  function leaveRoom() {
+  // Your other tabs leave with it (the room closes them with 4002): leaving
+  // takes you out of the list, not only this tab.
+  function leaveRoom(elsewhere) {
     setSettings(false);
     setCommentMode(false);
     closeThread();
     left = true;
     me.joined = false;
     persistMe();
-    try { if (ws) ws.close(1000, "left"); } catch (e) {}
+    try {
+      if (ws && ws.readyState === 1 && !elsewhere) ws.send(JSON.stringify({ t: "leave-room" }));
+      if (ws) ws.close(1000, "left");
+    } catch (e) {}
     connected = false;
     for (const conn of [...peers.keys()]) removePeer(conn);
     for (const id of [...agents.keys()]) dropAgent(id);
@@ -4547,7 +4656,7 @@
     renderPins();
     renderPanel();
     renderDock();
-    toast(`<span class="dot" style="background:var(--c-text-faint)"></span>You left the room`, 4000);
+    toast(`<span class="dot" style="background:var(--c-text-faint)"></span>You left the room${elsewhere ? " in another tab" : ""}`, 4000);
   }
   function retry() {
     setTimeout(connect, backoff);
@@ -4629,6 +4738,14 @@
         noteHelper(m);
         linkHelper(m);
         break;
+      case "linked": {
+        // Your agent ran `friends.dev join` on this machine without --as and
+        // the room matched it to you (room.mjs link): one person, not two.
+        // Not yours? Say so and it goes back to its own name.
+        const label = agentLabel(m.agent) || "Your agent";
+        toast(`<span class="dot" style="background:${esc(me.color)}"></span><b>${esc(label)}</b>&nbsp;joined as you<button class="btn-sec sm" data-unlink>Not mine</button>`, 10000);
+        break;
+      }
       case "room":
         if (typeof m.name === "string") {
           roomName = m.name;

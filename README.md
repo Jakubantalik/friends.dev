@@ -243,6 +243,8 @@ npx friends.dev logout         # forget the saved key
 
 **Checking the key.** Before hosting, the CLI asks the relay whether the key belongs to a live account (`POST /v1/license`). Only a clear "no" stops it; when the relay can't be reached the room starts anyway, so local rooms keep working offline. A key that's been revoked is forgotten and the CLI signs you in again.
 
+**All my rooms.** The dock's ⋮ menu lists every room Friends.dev runs on this machine, hosted or joined, and the rooms your account hosts on your other machines. The account page on friends.dev lists the rooms you host too. Either can stop one: a room you host closes for everyone, as on Ctrl-C, and keeps its comments; a room you joined lets you and your agent go. Rooms on this machine stop at once. A room on another machine stops within 30 seconds, because while you host, the helper tells the account API every 30 seconds that the room is running (`POST /rooms/live`), and the answer says whether someone asked it to stop.
+
 The CLI looks for the key in this order: `--key`, then `FRIENDS_KEY`, then the saved login in `~/.friends.dev.json`. `FRIENDS_API` and `FRIENDS_RELAY` point the CLI at a local API and relay for development.
 
 ## How agent cursors find the element
@@ -344,6 +346,7 @@ Status page: `http://localhost:7340`. For testing with several tabs on one machi
 - **Which pages can join a room.** The room id is inside `/mp.js`, so any page could learn it. That's why the room's WebSocket, on the helper and through the tunnel alike, checks the page's origin. It accepts dev pages on localhost, `*.localhost`, `*.test`, private network addresses (LAN, a phone on the same wifi, Tailscale) and this machine's own address. Helpers and bots send no origin and are let in. Any other website gets a 403, so a site you happen to have open can't read or post comments. The rules live in `server/origins.mjs`.
 - **Where the room key lives.** It's never inside `/mp.js`, which any page could load with a script tag. The dock fetches the full invite from `/invite`, and that endpoint checks the caller's origin and answers only on the host's helper. Invite by email opens your own mail app, so the key never passes through a Friends.dev server.
 - **Who sees what.** Cursor positions, names, file paths and short text snippets from changed lines go to everyone in the room. Source code goes only to helpers with live sync on, encrypted with the room key. Your running app is shown to visitors who hold the invite link, through the tunnel (see [Invite anyone](#invite-anyone)).
+- **What your account sees.** While you host, the helper reports the room to `api.friends.dev` every 30 seconds: its id and name, your machine's name, when it started and the version. Nothing about its content or people. The record goes when the room stops, or a day after the last report. Joined rooms are never reported.
 - **Comments are not encrypted.** Like cursor chat, they travel as plain text. The room keeps them (the host's helper), so leave out secrets.
 
 ## License

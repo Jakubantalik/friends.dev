@@ -34,9 +34,11 @@ function readEntry(file) {
 }
 
 // A helper calls this once it listens. Returns the function that takes its
-// file away again (on stop; also when the process exits without stopping).
-export function registerHelper({ port, root, room, host, version }) {
-  const entry = { port, pid: process.pid, root, room, role: host ? "host" : "joiner", version, started: new Date().toISOString() };
+// file away again (on stop; also when the process exits without stopping),
+// with .update({ name }) to keep the room's name current ("All my rooms" in
+// the dock's ⋮ menu lists it).
+export function registerHelper({ port, root, room, name, host, version }) {
+  const entry = { port, pid: process.pid, root, room, name: name || null, role: host ? "host" : "joiner", version, started: new Date().toISOString() };
   const written = [];
   for (const dir of registryDirs()) {
     try {
@@ -61,6 +63,13 @@ export function registerHelper({ port, root, room, host, version }) {
     }
   };
   process.on("exit", unregister);
+  unregister.update = (patch) => {
+    if (done) return;
+    Object.assign(entry, patch);
+    for (const file of written) {
+      try { if (readEntry(file)?.pid === process.pid) writeFileSync(file, JSON.stringify(entry, null, 2) + "\n", { mode: 0o600 }); } catch {}
+    }
+  };
   return unregister;
 }
 

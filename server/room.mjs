@@ -120,18 +120,82 @@ class Room {
       const msg = parse(raw);
       if (!msg) return;
       if (msg.t === "bye") return ws.close();
+      // Leave room: the person leaves, not only this tab. Their other tabs
+      // (another browser, or one their agent opened) close with 4002 and
+      // stay out until they join again. Their helper keeps its place.
+      if (msg.t === "leave-room") {
+        const me = this.peers.get(ws);
+        if (me?.role === "browser") {
+          for (const [other, p] of this.peers) {
+            if (other !== ws && p?.role === "browser" && p.user?.id === me.user.id) {
+              try { other.close(4002, "left"); } catch {}
+            }
+          }
+        }
+        return ws.close(1000, "left");
+      }
+      // "Not mine" in a browser tab: the helper that joined as this person
+      // (link() below) goes back to being itself.
+      if (msg.t === "unlink") {
+        const me = this.peers.get(ws);
+        if (me?.role !== "browser") return;
+        for (const [other, p] of this.peers) {
+          if (p?.role === "helper" && p.linked && p.user.id === me.user.id && other.readyState === 1) {
+            other.send(JSON.stringify({ t: "you-are", user: null }));
+          }
+        }
+        return;
+      }
       // Someone the host blocked: turned away before anyone sees them join.
       if (msg.t === "hello" && !this.peers.get(ws) && this.isBlocked(cleanUser(msg.user).id)) {
         this.drop(ws, true);
         return;
       }
-      this.peers.set(ws, handle(this.peers.get(ws), msg, api));
+      const was = this.peers.get(ws);
+      const peer = handle(was, msg, api);
+      this.peers.set(ws, peer);
+      if (msg.t === "hello" && !was && peer) {
+        // A helper back as the person it was linked to: their tabs hear it
+        // (and offer "Not mine").
+        if (peer.role === "helper" && peer.linked) {
+          const data = JSON.stringify({ t: "linked", agent: peer.user.agent || null });
+          for (const [other, p] of this.peers) if (p?.role === "browser" && p.user.id === peer.user.id && other.readyState === 1) other.send(data);
+        }
+        this.link();
+      }
     });
     ws.on("close", () => {
       const peer = this.peers.get(ws);
       this.peers.delete(ws);
-      if (peer) this.broadcast(leaveMessage(peer));
+      if (peer) { this.broadcast(leaveMessage(peer)); this.link(); }
     });
+  }
+
+  // One person, one row. Someone who opened the invite in a browser and
+  // then had their agent run `npx friends.dev join` without --as arrives
+  // twice: their tab, and a helper under the name saved on that machine. A
+  // helper that offers it (link in its hello; older ones don't) and comes
+  // from the same address as exactly one person's browser tabs is that
+  // person: it's told to join as them (the helper reconnects as that id, as
+  // with --as). Never the host, never a person who already has a helper, and
+  // not while two helpers from there wait (whose would be whose?). The
+  // person's tab can say "Not mine" (unlink above). Addresses stay here.
+  link() {
+    const all = [...this.peers].filter(([, p]) => p);
+    const hostIds = new Set(all.filter(([, p]) => p.role === "helper" && p.host).map(([, p]) => p.user.id));
+    const withHelper = new Set(all.filter(([, p]) => p.role === "helper").map(([, p]) => p.user.id));
+    for (const [hw, h] of all) {
+      if (h.role !== "helper" || h.host || !h.linkable || h.linkSent || !hw.ip || hw.readyState !== 1) continue;
+      if (all.some(([ow, o]) => o !== h && o.role === "helper" && o.linkable && !o.linkSent && ow.ip === hw.ip)) continue;
+      const people = new Map();
+      for (const [bw, b] of all) {
+        if (b.role === "browser" && bw.ip === hw.ip && !hostIds.has(b.user.id) && !withHelper.has(b.user.id)) people.set(b.user.id, b.user);
+      }
+      if (people.size !== 1) continue;
+      const user = [...people.values()][0];
+      h.linkSent = true;
+      hw.send(JSON.stringify({ t: "you-are", user: { id: user.id, name: user.name, color: user.color } }));
+    }
   }
 
   // Close one connection for good: 4001 removed, 4003 blocked. Clients don't
@@ -158,6 +222,17 @@ class Room {
     }
     return n;
   }
+}
+
+// A connection's address: the visitor's behind the tunnel (cloudflared
+// connects from this machine and passes it on), else the socket's own.
+// Forwarding headers count only from this machine, so nobody on the network
+// can claim someone else's address.
+function clientAddress(req) {
+  const own = String(req.socket?.remoteAddress || "").replace(/^::ffff:/, "");
+  const loopback = own === "::1" || own.startsWith("127.");
+  const fwd = loopback ? String(req.headers["cf-connecting-ip"] || String(req.headers["x-forwarded-for"] || "").split(",")[0] || "").trim() : "";
+  return (fwd.replace(/^::ffff:/, "") || own) || null;
 }
 
 // Mounts rooms on an existing http.Server under /r/<room-id>/ws.
@@ -200,6 +275,9 @@ export function attachRooms(server, { onlyRoom = null, store = null, allowOrigin
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       const id = m[1];
+      // Where it comes from, to tell a person's tab and helper apart from
+      // others' (Room.link). Kept on the connection, never sent.
+      ws.ip = clientAddress(req);
       if (!rooms.has(id)) rooms.set(id, new Room(id, store, nameOf, isBlocked));
       ws.isAlive = true;
       // The host's own helper (isHost checks its secret), marked for joiners.

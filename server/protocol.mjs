@@ -3,8 +3,11 @@
 //
 // Messages are small JSON objects keyed by `t`:
 //   in  : hello | cursor | chat | user | page | agent | comment | sync | bye
+//         | leave-room (room.mjs: closes this person's other tabs too)
+//         | unlink (room.mjs: a helper joined as you isn't yours)
 //   out : welcome | threads | join | helper | leave | cursor | chat | user | page | agent
 //         | thread | activity | sync | room
+//         | you-are (room.mjs: to a helper, the person it joins as) | linked
 //
 // The room's name (`welcome.name`, then `room` when it changes) is set only by
 // the host, through its own helper. No peer message can change it.
@@ -244,6 +247,11 @@ export function handle(peer, msg, room) {
     // helper's own secret). Never taken from the message, so nobody else can claim it. Joiners use
     // it to tell whether the host is online.
     if (p.role === "helper" && room.verifiedHost) p.host = true;
+    // A joiner's helper that came without --as may be told who it is
+    // (room.mjs link); one that already was says so (its person's tabs
+    // then offer "Not mine").
+    if (p.role === "helper" && !p.host && msg.link === true) p.linkable = true;
+    if (p.role === "helper" && !p.host && msg.linked === true) p.linked = true;
     const activity = room.comments ? room.comments.activity.slice(-80) : [];
     room.reply({ t: "welcome", you: p.conn, room: room.roomId, ...room.snapshot(p.conn), activity });
     if (room.comments) for (const m of threadMessages(room.comments)) room.reply(m);

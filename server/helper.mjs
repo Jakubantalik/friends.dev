@@ -8,7 +8,7 @@
 
 import { createServer } from "node:http";
 import { closeSync, existsSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { homedir, networkInterfaces } from "node:os";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -23,7 +23,8 @@ import { startTunnel } from "./tunnel.mjs";
 import { cleanRoomName } from "./protocol.mjs";
 import { createAppProxy, ACCESS_COOKIE, page as guestPage } from "./app-proxy.mjs";
 import { findClone, cloneInto, remoteId, cleanRemote } from "./repo.mjs";
-import { registerHelper } from "./registry.mjs";
+import { registerHelper, runningHelpers } from "./registry.mjs";
+import { reportRoom, accountRooms, askRoomToStop, machineName } from "./account-rooms.mjs";
 
 const PKG_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const VERSION = (() => {
@@ -151,6 +152,10 @@ export async function startHelper(opts) {
   // The host's helper shows this to its own room, which marks it as the host.
   const hostSecret = isHost ? createHash("sha256").update(String(Math.random()) + Date.now() + process.pid).digest("hex") : null;
   let roomName = cleanRoomName(opts.roomName || "");
+  // This helper's file in ~/.friends.dev/helpers (registry.mjs), set once it
+  // listens. Its room name follows renames, for "All my rooms".
+  let registry = null;
+  function noteRoomName() { registry?.update?.({ name: roomName || null }); }
 
   // Your identity. The browser can change it from the join card.
   // The agent is detected (agent CLIs running in this folder) unless you
@@ -174,10 +179,17 @@ export async function startHelper(opts) {
   const effectiveAgent = () => (me.agentChoice !== "auto" ? me.agentChoice : detectAgents()[0] || detected || "none");
   me.agent = effectiveAgent();
   if (!asUser) writePrefs({ ...prefs, me });
+  // Joined without --as, from the machine where someone has the invite open
+  // in a browser: the room tells this helper that person is you (room.mjs
+  // link), and it joins as them, as --as would. For this run only. "Not
+  // mine" in their tab undoes it, and it isn't offered again.
+  let linkedAs = null;
+  let linkRefused = false;
+  const ownSelf = { id: me.id, name: me.name, color: me.color };
   // Joined as a browser tab's person: take their name and color from the
   // room, and keep them in step if they change it.
   function adoptBrowserSelf() {
-    if (!asUser) return;
+    if (!asUser && !linkedAs) return;
     const p = (state.peers || []).find((x) => x.user?.id === me.id);
     if (!p) return;
     const name = typeof p.user.name === "string" && p.user.name.trim() ? p.user.name.trim().slice(0, 32) : me.name;
@@ -207,7 +219,12 @@ export async function startHelper(opts) {
   const port = await listen(server, wantPort);
   // Written down while it runs, so an agent's MCP server finds the helper of
   // the project it works in, on whichever port this one got.
-  const unregister = registerHelper({ port, root, room: roomId, host: isHost, version: VERSION });
+  const unregister = registry = registerHelper({ port, root, room: roomId, name: roomName, host: isHost, version: VERSION });
+  // Hosting: your account knows the room runs, so "All my rooms" (the account
+  // page, or the dock on another computer) lists it and can stop it.
+  const report = isHost
+    ? reportRoom({ key: accountKey(), room: roomId, name: () => roomName || cleanRoomName(opts.defaultRoomName || ""), version: VERSION, onStop: () => stopAsked("account") })
+    : null;
   const lan = lanAddress();
 
   const inviteHost = remote ? remote.host : `${lan || "localhost"}:${port}`;
@@ -456,7 +473,8 @@ export async function startHelper(opts) {
     ws.on("open", () => {
       backoff = 500;
       state.connected = true;
-      ws.send(JSON.stringify({ t: "hello", role: "helper", user: me }));
+      const linking = !isHost && !asUser ? (linkedAs ? { linked: true } : linkRefused ? {} : { link: true }) : {};
+      ws.send(JSON.stringify({ t: "hello", role: "helper", user: me, ...linking }));
       while (outbox.length) ws.send(JSON.stringify(outbox.shift()));
       if (liveUrl()) announceLive(true);
       // Offer teammates what you changed since your last commit. (Joined as a
@@ -467,7 +485,7 @@ export async function startHelper(opts) {
       let m;
       try { m = JSON.parse(raw); } catch { return; }
       if (m.t === "welcome") {
-        if (typeof m.name === "string" && m.name) roomName = cleanRoomName(m.name);
+        if (typeof m.name === "string" && m.name) { roomName = cleanRoomName(m.name); noteRoomName(); }
         state.peers = m.peers;
         for (const p of m.peers || []) notePage(p.page);
         state.agents = new Map(m.agents.map((a) => [a.id, a]));
@@ -487,12 +505,13 @@ export async function startHelper(opts) {
         if (m.deleted) state.threads.delete(m.id);
         else if (m.thread) state.threads.set(m.thread.id, m.thread);
       } else if (m.t === "room") {
-        if (typeof m.name === "string") roomName = cleanRoomName(m.name);
+        if (typeof m.name === "string") { roomName = cleanRoomName(m.name); noteRoomName(); }
       } else if (m.t === "join") { state.peers.push(m.peer); notePage(m.peer?.page); adoptBrowserSelf(); }
       else if (m.t === "leave") {
         state.peers = state.peers.filter((p) => p.conn !== m.conn);
       }
       else if (m.t === "live") noteLive(m.url);
+      else if (m.t === "you-are") becomeUser(m.user);
       else if (m.t === "user") {
         const p = state.peers.find((x) => x.conn === m.conn);
         if (p) p.user = m.user;
@@ -554,6 +573,35 @@ export async function startHelper(opts) {
     ws.on("error", () => {});
   }
   connect();
+
+  // The room says who this helper is (see linkedAs), or null: back to
+  // yourself. The agent's card moves along, and the helper says hello again
+  // as the new identity.
+  function becomeUser(user) {
+    if (isHost || asUser) return;
+    const ok = user && typeof user.id === "string" && user.id && user.id.length <= 40;
+    if (!ok && !linkedAs) return;
+    const next = ok
+      ? { id: user.id, name: String(user.name || me.name).slice(0, 32), color: /^#[0-9a-f]{6}$/i.test(user.color || "") ? user.color : me.color }
+      : { ...ownSelf };
+    if (!ok) linkRefused = true;
+    linkedAs = ok ? next.id : null;
+    if (next.id === me.id && next.name === me.name && next.color === me.color) return;
+    const moved = [...lastByAgent.values()];
+    for (const m of moved) send({ ...m, state: "gone" });
+    lastByAgent.clear();
+    Object.assign(me, next);
+    for (const m of moved) {
+      const id = `${me.id}:${m.agent.key}`;
+      lastByAgent.set(id, { ...m, id, user: { id: me.id, name: me.name, color: me.color } });
+    }
+    log(ok
+      ? `  You're ${me.name} in the room, as in your browser there: you and your agent are one person.`
+      : `  Back to ${me.name}: the person in that browser said this agent isn't theirs.`);
+    // Hello again as the new identity (the close reconnects), then the agent.
+    try { ws?.close(); } catch {}
+    for (const m of lastByAgent.values()) send(m);
+  }
 
   // ── agent activity ─────────────────────────────────────────────────────────
   const lastByAgent = new Map();
@@ -970,11 +1018,79 @@ export async function startHelper(opts) {
       const next = cleanRoomName(b.name) || cleanRoomName(opts.defaultRoomName || "") || roomId;
       rooms?.setName(next);
       roomName = next;
+      noteRoomName();
       writePrefs({ ...readPrefs(), roomNames: { ...(readPrefs().roomNames || {}), [roomId]: next } });
       log(`  Room renamed to "${next}"`);
       return json(200, { name: next });
     }
 
+
+    // "All my rooms" (the dock's ⋮ menu): what Friends.dev runs on this
+    // computer, hosted or joined (from ~/.friends.dev/helpers), and the rooms
+    // your account hosts on other computers (account-rooms.mjs).
+    if (req.method === "GET" && url.pathname === "/rooms/mine") {
+      const order = (r) => (r.here ? 0 : r.role === "host" ? 1 : 2);
+      const here = runningHelpers()
+        .map((h) => ({
+          port: h.port,
+          room: h.room || null,
+          name: h.name || basename(h.root),
+          role: h.role === "host" ? "host" : "joiner",
+          folder: basename(h.root),
+          started: Date.parse(h.started) || null,
+          here: h.pid === process.pid,
+        }))
+        .sort((a, b) => order(a) - order(b) || (b.started || 0) - (a.started || 0));
+      const key = accountKey();
+      let account = key ? "ok" : "none";
+      let elsewhere = [];
+      if (key) {
+        const list = await accountRooms(key, VERSION);
+        if (!list) account = "offline";
+        else {
+          const hostedHere = new Set(here.filter((r) => r.role === "host").map((r) => r.room));
+          elsewhere = list.filter((r) => !hostedHere.has(r.id))
+            .map((r) => ({ id: r.id, name: r.name, machine: r.machine, started: r.started, stopping: Boolean(r.stopping) }));
+        }
+      }
+      return json(200, { here, elsewhere, account, machine: machineName() });
+    }
+
+    // Stop one of them: { port } on this computer, { id } on another (through
+    // the account; it stops at its next report, within 30 seconds).
+    if (req.method === "POST" && url.pathname === "/rooms/mine/stop") {
+      const b = await readBody(req);
+      if (b.id) {
+        const key = accountKey();
+        if (!key) return json(401, { error: "no_account", detail: "Sign in to stop rooms on your other machines: npx friends.dev login" });
+        try {
+          await askRoomToStop(key, String(b.id), VERSION);
+          return json(200, { stopping: true });
+        } catch (err) {
+          return err.status === 404
+            ? json(404, { error: "not_found", detail: "That room isn't running anymore." })
+            : json(502, { error: err.code || "api_failed", detail: "Couldn't reach your account. Try again." });
+        }
+      }
+      const h = runningHelpers().find((x) => x.port === Number(b.port));
+      if (!h) return json(404, { error: "not_found", detail: "That room isn't running anymore." });
+      if (h.pid === process.pid) {
+        json(200, { stopped: true, here: true });
+        setTimeout(() => stopAsked("dock"), 150);
+        return;
+      }
+      return (await stopOther(h))
+        ? json(200, { stopped: true })
+        : json(502, { error: "stop_failed", detail: "Couldn't stop it. Press Ctrl-C where it runs." });
+    }
+
+    // Another helper's "All my rooms" stopping this one. Local only, like
+    // every route but the room's own.
+    if (req.method === "POST" && url.pathname === "/stop") {
+      json(200, { stopped: true });
+      setTimeout(() => stopAsked("dock"), 150);
+      return;
+    }
 
     // Host only: stop and remove the room (the dock's ⋮ menu, after a
     // confirm). Everyone is let go and its comments and activity are deleted
@@ -1060,7 +1176,7 @@ export async function startHelper(opts) {
       if (typeof b.color === "string" && /^#[0-9a-f]{6}$/i.test(b.color)) me.color = b.color;
       if (typeof b.agentChoice === "string" && (AGENT_LABELS[b.agentChoice] || b.agentChoice === "auto")) me.agentChoice = b.agentChoice;
       me.agent = effectiveAgent();
-      if (!asUser) writePrefs({ ...readPrefs(), me });
+      if (!asUser && !linkedAs) { writePrefs({ ...readPrefs(), me }); Object.assign(ownSelf, { name: me.name, color: me.color }); }
       send({ t: "user", user: me });
       return json(200, { me });
     }
@@ -1204,8 +1320,44 @@ export async function startHelper(opts) {
 
   const stopBots = bots ? startBots(roomWsForHelper) : null;
 
+  // The account key on this computer: the one this run hosts with, else the
+  // saved one. Joining needs none, so a joiner may have none.
+  function accountKey() {
+    return [opts.accountKey, process.env.FRIENDS_KEY, readPrefs().license].map((k) => String(k || "").trim()).find((k) => /^fd_[0-9a-f]{40}$/.test(k)) || null;
+  }
+
+  // "All my rooms" stopped this room: from the dock here or on another
+  // computer, or from the account page. It stops as on Ctrl-C.
+  let stopAskedOnce = false;
+  function stopAsked(from) {
+    if (stopAskedOnce) return;
+    stopAskedOnce = true;
+    log(from === "account"
+      ? "\n  Stopped from All my rooms (your account page on friends.dev, or the dock on another machine)."
+      : "\n  Stopped from All my rooms in the dock.");
+    if (opts.onStop) opts.onStop();
+    else stop();
+  }
+
+  // Another helper on this computer, asked to stop. One from before /stop
+  // gets the signal Ctrl-C sends, once its port still answers as Friends.dev.
+  async function stopOther(h) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${h.port}/stop`, { method: "POST", signal: AbortSignal.timeout(3000) });
+      if (r.ok) return true;
+      if (r.status !== 404) return false;
+    } catch {}
+    try {
+      const r = await fetch(`http://127.0.0.1:${h.port}/health`, { signal: AbortSignal.timeout(2000) });
+      if (!(await r.json()).ok) return false;
+      process.kill(h.pid, "SIGINT");
+      return true;
+    } catch { return false; }
+  }
+
   async function stop() {
     unregister();
+    await report?.end();
     for (const [id, m] of lastByAgent) send({ ...m, id, state: "gone" });
     await new Promise((r) => setTimeout(r, 120));
     stopBots?.();

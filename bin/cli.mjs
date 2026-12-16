@@ -481,6 +481,11 @@ async function run(args, { joining }) {
     // The host removed the room from the dock's ⋮ menu: the helper deleted
     // it and its comments, and Friends.dev stops here.
     onRemoved: () => { roomRemoved = true; shutdown(); },
+    // Stopped from "All my rooms" (the dock's ⋮ menu here or on another
+    // computer, or the account page on friends.dev): as on Ctrl-C.
+    onStop: () => shutdown(),
+    // Your account key: a room you host is listed in "All my rooms".
+    accountKey: account?.key || null,
     onMove: joining ? (dir, env) => { moveTo(dir, env); } : null,
     // Joined from an empty folder: the code arrived, so this copy now has a
     // page to put the overlay in (run it, and you see your own edits live,
