@@ -78,7 +78,7 @@
     <section>
       <h2>You're invited${CFG.roomName && CFG.viewingRoom === CFG.room ? ` to ${esc(CFG.roomName)}` : ""}</h2>
       <p>Open a terminal in your copy of the project, or in an empty folder to get a copy of the code, and run:</p>
-      <div class="row"><code>npx friends.dev join ${esc(inviteHere)}</code>${copyBtn("npx friends.dev join " + inviteHere)}</div>
+      <div class="row"><code>npx --fetch-retries=0 friends.dev join ${esc(inviteHere)}</code>${copyBtn("npx --fetch-retries=0 friends.dev join " + inviteHere)}</div>
       <p>Then open your app — your cursor and your agent's cursor show up for everyone.</p>
     </section>` : `
     ${CFG.hostApp ? `<section>

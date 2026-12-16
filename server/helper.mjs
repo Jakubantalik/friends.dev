@@ -92,10 +92,23 @@ function allowedOrigin(origin) {
     return false;
   }
 }
+// The join command people copy. --fetch-retries=0: where the shell has no
+// internet (a coding agent's sandbox), npx fails at once instead of retrying
+// quietly for a minute, so the agent asks for network access right away.
+const JOIN = "npx --fetch-retries=0 friends.dev join";
 const isLoopback = (addr) => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(addr);
-// Nothing but dotfiles (.git, .DS_Store…): somewhere to put a copy of the code.
-function emptyFolder(dir) {
-  try { return readdirSync(dir).every((n) => n.startsWith(".")); } catch { return false; }
+// Somewhere to put a copy of the code: nothing but dotfiles (.git,
+// .DS_Store…), empty folders (a coding agent's app may make some, like
+// Codex's outputs/ and work/) and an agent's instructions file. A file the
+// copy also has is kept as it is (see receiveCopy).
+const AGENT_FILES = new Set(["AGENTS.md", "CLAUDE.md", "GEMINI.md"]);
+function emptyFolder(dir, depth = 0) {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).every((e) =>
+      e.name.startsWith(".") ||
+      (depth === 0 && e.isFile() && AGENT_FILES.has(e.name)) ||
+      (e.isDirectory() && depth < 3 && emptyFolder(join(dir, e.name), depth + 1)));
+  } catch { return false; }
 }
 
 function readBody(req, limit = 16 * 1024) {
@@ -234,7 +247,7 @@ export async function startHelper(opts) {
   let tunnelState = opts.tunnel && (hosting) ? { state: "starting", url: null } : null;
   const invite = () => (tunnelState?.url ? `${tunnelState.url}/r/${roomId}` : lanInvite);
   const inviteWithKey = () => (key ? `${invite()}#k=${key}` : invite());
-  const joinCmd = () => `npx friends.dev join ${inviteWithKey()}`;
+  const joinCmd = () => `${JOIN} ${inviteWithKey()}`;
   // Who can join: "anywhere" (tunnel, or joined through one), "starting"
   // (tunnel coming up), or "network" (same network only).
   const reach = () => {
@@ -466,6 +479,8 @@ export async function startHelper(opts) {
         tellHost(hostOnline);
         adoptBrowserSelf();
         if (asUser) sync?.offerChanges();
+        // Waiting for the code: ask the moment the room has you.
+        sync?.askCopyNow();
       } else if (m.t === "threads") {
         for (const t of m.threads || []) { state.threads.set(t.id, t); notePage(t.page); }
       } else if (m.t === "thread") {
@@ -727,7 +742,7 @@ export async function startHelper(opts) {
       roomWs: roomWsForBrowser,
       helper: `http://localhost:${port}`,
       invite: lanInvite,
-      joinCmd: `npx friends.dev join ${lanInvite}`,
+      joinCmd: `${JOIN} ${lanInvite}`,
       hostApp: hostApp(),
       reach: reach(),
       syncAvailable: Boolean(key),
@@ -762,7 +777,7 @@ export async function startHelper(opts) {
       helper: null,
       feedback: "/__friends/feedback",
       invite,
-      joinCmd: `npx friends.dev join ${invite}`,
+      joinCmd: `${JOIN} ${invite}`,
       reach: "anywhere",
       syncAvailable: false,
       hosting: false,

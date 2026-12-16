@@ -1788,6 +1788,9 @@
   }
 
   // ── frame loop: resolve anchors, glide cursors, place highlights ───────────
+  // How long after someone stops moving their cursor their working agent's
+  // cursor takes its place again.
+  const HANDS_ON_MS = 2500;
   let lastFrame = now();
   function frame() {
     const t = now();
@@ -1797,11 +1800,28 @@
     const kAgent = REDUCED ? 1 : 1 - Math.exp(-dt / 130);
     const vw = innerWidth;
     const vh = innerHeight;
+    const nowMs = Date.now();
+
+    // One cursor per person. While their agent works on this page, everyone
+    // sees the agent's cursor; while they move their own cursor here (or
+    // chat with it), theirs instead, and the agent's comes back once they
+    // stop or leave the page. The agent's outline stays either way.
+    const agentHere = new Map(); // user id → one of their agents' cursors on this page
+    for (const a of agents.values()) {
+      const t = a.targets[0];
+      if (t && t.isConnected && !agentHere.has(a.msg.user.id)) agentHere.set(a.msg.user.id, a);
+    }
+    const handsOn = new Set(); // people moving their own cursor on this page
+    for (const p of peers.values()) {
+      if (p.user.id === me.id || p.cursorPath !== path() || !p.anchor) continue;
+      if (nowMs - (p.movedAt || 0) < HANDS_ON_MS || (p.chatUntil > nowMs && p.chat)) handsOn.add(p.user.id);
+    }
 
     for (const p of peers.values()) {
       if (p.user.id === me.id) continue;
       const onPage = p.cursorPath === path() && p.anchor;
-      const pt = onPage ? pointFor(p.anchor) : null;
+      const agent = agentHere.get(p.user.id);
+      const pt = onPage && (!agent || handsOn.has(p.user.id)) ? pointFor(p.anchor) : null;
       if (!pt) {
         if (p.el && p.shown) { p.el.classList.remove("is-visible"); p.shown = false; }
         continue;
@@ -1809,6 +1829,8 @@
       const el = ensurePeerEl(p);
       if (!p.shown) {
         if (!p.placed) { p.x = pt.x; p.y = pt.y; p.placed = true; }
+        // Taking over from their agent: the one cursor moves from there.
+        if (agent && agent.shown) { p.x = agent.x; p.y = agent.y; }
         el.classList.add("is-visible");
         p.shown = true;
       }
@@ -1818,7 +1840,6 @@
       if (p.chatUntil && p.chatUntil < Date.now()) { p.chatUntil = 0; refreshPeerEl(p); }
     }
 
-    const nowMs = Date.now();
     for (const a of agents.values()) {
       const m = a.msg;
       const age = nowMs - a.seenAt;
@@ -1844,7 +1865,15 @@
         if (a.shown) { a.el.classList.remove("is-visible"); a.shown = false; a.placed = false; }
         continue;
       }
+      if (handsOn.has(m.user.id)) {
+        // Their person has the cursor right now (see agentHere above).
+        if (a.shown) { a.el.classList.remove("is-visible"); a.shown = false; }
+        continue;
+      }
       if (!a.shown) {
+        // Back from their person's cursor: glide from where it was.
+        const own = [...peers.values()].find((p) => p.user.id === m.user.id && p.placed && p.anchor && p.cursorPath === path());
+        if (own) { a.x = own.x; a.y = own.y; a.placed = true; }
         if (!a.placed) {
           // Enter from the dock corner so the glide reads as "arriving".
           a.x = vw - 60; a.y = vh - 60; a.placed = true;
@@ -4642,6 +4671,10 @@
       case "cursor": {
         const p = peers.get(m.conn);
         if (!p) break;
+        // Moved (or scrolled): they have the cursor, over their agent's.
+        const at = m.a ? JSON.stringify(m.a) : "";
+        if (at && at !== p.anchorKey) p.movedAt = Date.now();
+        p.anchorKey = at;
         p.anchor = m.a;
         p.cursorPath = m.p;
         p.pick = m.c && typeof m.c.s === "string" && m.c.s ? m.c : null;

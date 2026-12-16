@@ -5,7 +5,7 @@ colorful cursor labeled with **their name and their coding agent**, and every
 agent gets **its own cursor** that glides to the element it is editing.
 
 - **People cursors**: `Anna · Codex`. The cursor is tied to the element under the pointer, so it lands on the same button for everyone, whatever their window size.
-- **Agent cursors**: `✦ Claude Code · Jakub`, plus a status line (`Editing Hero.tsx`, `✓ Edited Hero.tsx`). The matching elements get an outline in the owner's color.
+- **Agent cursors**: `✦ Claude Code · Jakub`, plus a status line (`Editing Hero.tsx`, `✓ Edited Hero.tsx`). The matching elements get an outline in the owner's color. Each person shows one cursor: their agent's while it works on the page, their own while they move it, and the agent's again once they stop for a couple of seconds or leave the page. The outline stays either way.
 - **Cursor chat**: press `/` and type. Everyone reads along as you type; Enter sends it (it stays up for 5 seconds), Escape takes it back. The bubble is as wide as the text and wraps at 240px.
 - **Comments**: press `C`, click any element, type. The comment is pinned to that element for everyone, like in Figma. While you pick, others see the element you point at outlined (dashed) in your color; while you write, it's outlined solid with "<name> is commenting".
 - **Comments and activity panel**: every thread on the page (or all pages), plus a log of comments, agent edits and people joining.
@@ -30,8 +30,10 @@ Open your app. A small card asks for your name, color and agent. These are prefi
 Invite people by sending the link or command from the dock (or the terminal), or type their email addresses in the dock: your own mail app opens with the invite written, so the room key goes only from you to them. See [Invite anyone](#invite-anyone) for what the link opens and who can edit.
 
 ```bash
-npx friends.dev join https://quiet-river-maple-lamp.trycloudflare.com/r/coral-1a2b3c4d5e#k=…
+npx --fetch-retries=0 friends.dev join https://quiet-river-maple-lamp.trycloudflare.com/r/coral-1a2b3c4d5e#k=…
 ```
+
+`--fetch-retries=0` is for coding agents: in a sandbox without internet, npx fails at once instead of retrying quietly for a minute, so the agent asks for network access straight away.
 
 Only the host (whoever ran `npx friends.dev`) invites people and names the room. The room starts with the project folder's name; click the pencil next to it in the dock to rename it, and everyone in the room sees the new name at once. Teammates who joined see the name but no invite or rename controls, and their helper refuses both.
 
@@ -70,7 +72,7 @@ The invite link is the permission. Whoever has it can see your app and comment. 
 
 - **Opening the link in a browser** shows your running app, live, on the page you're on, with everyone's cursors over it. Your dev server is reached through the same Cloudflare tunnel as the room, so they need nothing installed. Hot reload works for them too, so every change shows up as you save it.
 - **Editing with their agent** (Access mode: Comment and edit). They run the join command you sent. Their helper prints a "See the app" link (your app, live), and the browser that opens it becomes the same person as their agent: one row in the room, not two. (`--as <id>` does it the other way round: the agent joins as the person with that id.)
-  - **In an empty folder**, they get the code, the cheapest way that works:
+  - **In an empty folder**, they get the code, the cheapest way that works. Empty means nothing but dotfiles, empty folders (a coding agent's app may make some) and an agent's `AGENTS.md`, `CLAUDE.md` or `GEMINI.md`; a file already there is kept, not replaced by yours.
     1. **Your repo, if they already have it.** When your project is a git repo with a remote (GitHub, GitLab, your own server), their helper looks for a clone with the same remote in the usual places (`~/code`, `~/dev`, `~/Developer`, `~/projects`, `~/src`, `~/repos`, `~/github`, `~/Documents/GitHub`, `~/Desktop` and the folders around the one they ran it in, two levels deep). If it finds one, it carries on from that folder, in the same subfolder as yours.
     2. **Your repo, cloned with their own git access.** Otherwise it clones it into the empty folder at your commit (shallow; `git fetch --unshallow` brings the history), using their SSH key or saved credentials, never yours. Then only what differs from that commit travels: your uncommitted edits, new files, deletions.
     3. **A copy from you.** When there's no remote, or their git access doesn't open it, you send a copy of the source files once, over the room's encrypted live sync: what `git ls-files` lists, minus dotfiles, `.env` and other secrets, lockfiles, `node_modules`, build output and files over 384 KB, up to 5,000 files or 50 MB. A git repo is started with one commit.

@@ -484,6 +484,12 @@ export function createSync({ root, key, me, send, watcher, online = () => true, 
         try { abs(f.file); file = f.file; } catch { continue; }
         if (ignored(file.split("/").join(sep))) continue;
         if (gone && readRaw(file) == null) continue;
+        // A whole copy into an empty folder: a file already there (an agent's
+        // AGENTS.md or CLAUDE.md) is theirs, so it stays as it is.
+        if (!copyWant.since && !gone && readRaw(file) != null) {
+          if (readRaw(file) !== f.content) (copyWant.kept ||= []).push(file);
+          continue;
+        }
         writeLocal(file, f.content, { by: from, kind: "copied" });
         agree(file, f.content);
         copyWant.count++;
@@ -492,6 +498,7 @@ export function createSync({ root, key, me, send, watcher, online = () => true, 
     }
     if (p.kind !== "copy-done") return;
     const files = copyWant.count;
+    if (copyWant.kept?.length) log(`  Kept your own ${copyWant.kept.join(", ")}; ${from}'s version wasn't copied over it.`);
     // One commit, so you (and your agent) can see what changes from here.
     if (files && git(["rev-parse", "--git-dir"]) == null && git(["init", "-q"]) != null) {
       git(["add", "-A"]);
