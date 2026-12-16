@@ -456,23 +456,80 @@ export async function startHelper(opts) {
       toldHost = "online";
     }
   };
+  // Joiners: can this helper reach the room? A tunnel address that doesn't
+  // exist (the host stopped or restarted Friends.dev, or Cloudflare hasn't
+  // published a new one yet) otherwise looks just like a quiet room. The
+  // CLI's banner says why (roomProblem); a room lost later is logged here.
+  let reachErr = null; // the last failure: { kind, detail }
+  let everConnected = false;
+  let downSince = 0;
+  let toldDown = false;
+  let roomReachedNow;
+  const roomReached = new Promise((r) => { roomReachedNow = r; });
+  const NET_DOWN = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT", "ECONNRESET", "EPIPE"]);
+  function roomProblem() {
+    if (isHost || !remote || state.connected || !reachErr) return null;
+    const hostname = remote.host.replace(/:\d+$/, "");
+    const cf = /\.trycloudflare\.com$/i.test(hostname);
+    switch (reachErr.kind) {
+      case "dns": return cf
+        ? "Can't reach the room: its address doesn't exist at Cloudflare right now. Either the link is new and Cloudflare is slow to publish it (up to 15 minutes on slow days), or the host stopped or restarted Friends.dev, which gives a new link. Not connected within 15 minutes? Ask the host for a fresh link."
+        : `Can't reach the room: ${hostname} doesn't resolve. Check the link, or ask the host for a fresh one.`;
+      case "offline": return cf
+        ? "Can't reach the room: Cloudflare has its address, but the host's machine isn't answering through it. The host may have stopped Friends.dev or lost their connection. If it doesn't connect in a few minutes, ask the host for a fresh link."
+        : `Can't reach the room: ${remote.host} answered ${reachErr.detail} instead of opening it.`;
+      case "no-room": return "Can't reach the room: the host's Friends.dev answers, but this room isn't on it anymore. Ask the host for a fresh link.";
+      case "network": return remote.protocol === "http:"
+        ? `Can't reach the host's machine at ${remote.host}. Are you on the same network? Or the host stopped Friends.dev.`
+        : `Can't reach the room at ${hostname} (${reachErr.detail}). Check your connection; if it's fine, ask the host whether Friends.dev is still running.`;
+      case "password": return null; // already said, once
+      default: return `Can't reach the room (${reachErr.detail}).`;
+    }
+  }
   function connect() {
     ws = new WebSocket(roomWsForHelper, { headers: hostHeaders() });
+    // One retry per attempt: an answer other than the room (say Cloudflare's
+    // 530 for a tunnel that's gone) ends the attempt without a close event.
+    let retried = false;
+    const retry = () => {
+      if (retried) return;
+      retried = true;
+      setTimeout(connect, backoff);
+      backoff = Math.min(backoff * 2, 8000);
+      // Lost a room it was in, for a while: say so once (and when it's back).
+      if (everConnected && reachErr && !toldDown && Date.now() - downSince > 20000) {
+        const why = roomProblem();
+        if (why) { toldDown = true; log(`  Lost the room: ${why.replace(/^Can't reach the room: /, "")} Still trying every few seconds.`); }
+      }
+    };
     // A room with a password turns away a wrong or missing one: say so once,
     // and stop knocking.
     ws.on("unexpected-response", (req, res) => {
-      if (res.statusCode === 401) {
+      const code = res.statusCode;
+      res.resume();
+      req.destroy();
+      if (code === 401) {
         passwordBlocked = true;
+        reachErr = { kind: "password", detail: "401" };
         log(opts.password
           ? "  Wrong password for this room. Check it with the host and run the command again."
           : "  This room has a password. Run the same command with --password <password>");
+        return;
       }
-      res.resume();
-      req.destroy();
+      reachErr = code === 404 || code === 410 ? { kind: "no-room", detail: String(code) }
+        : code === 530 || (code >= 502 && code <= 504) || (code >= 520 && code <= 526) ? { kind: "offline", detail: String(code) }
+        : { kind: "other", detail: `HTTP ${code}` };
+      retry();
     });
     ws.on("open", () => {
       backoff = 500;
       state.connected = true;
+      reachErr = null;
+      if (!isHost && remote) {
+        if (!everConnected) { everConnected = true; roomReachedNow(true); opts.onRoomReached?.(); }
+        else if (toldDown) log("  ✓ Back in the room.");
+        toldDown = false;
+      }
       const linking = !isHost && !asUser ? (linkedAs ? { linked: true } : linkRefused ? {} : { link: true }) : {};
       ws.send(JSON.stringify({ t: "hello", role: "helper", user: me, ...linking }));
       while (outbox.length) ws.send(JSON.stringify(outbox.shift()));
@@ -543,6 +600,7 @@ export async function startHelper(opts) {
       }
     });
     ws.on("close", (code, why) => {
+      if (state.connected) downSince = Date.now();
       state.connected = false;
       if (passwordBlocked) return;
       if (code === 4001 || code === 4003) {
@@ -567,10 +625,14 @@ export async function startHelper(opts) {
         return;
       }
       // Anything else, 4008 (too many messages) included: come back.
-      setTimeout(connect, backoff);
-      backoff = Math.min(backoff * 2, 8000);
+      retry();
     });
-    ws.on("error", () => {});
+    ws.on("error", (e) => {
+      const code = e?.code || "";
+      if (code === "ENOTFOUND" || code === "EAI_AGAIN") reachErr = { kind: "dns", detail: code };
+      else if (NET_DOWN.has(code)) reachErr = { kind: "network", detail: code };
+      else if (!reachErr || reachErr.kind === "other") reachErr = { kind: "other", detail: code || e?.message || "error" };
+    });
   }
   connect();
 
@@ -868,8 +930,15 @@ export async function startHelper(opts) {
     } : waiting ? {
       appNote: "Joined over the host's network: the host's app opens only through their tunnel link, which isn't up yet (or they started without one). Once it is, `app` appears here; ask again in a minute rather than starting this copy, unless your user wants a local run.",
     } : {};
+    // Joined, but the room can't be reached: the link to the host's app goes
+    // through the same address, so agents shouldn't hand it out as working.
+    const reachInfo = !isHost && remote ? (state.connected ? { connected: true } : {
+      connected: false,
+      problem: roomProblem() || "Connecting to the room…",
+      ...(appInfo.app ? { appNote: "Not connected to the room right now (see `problem`), so this link won't open either until it is. Tell your user that, rather than that they're in the room; this helper keeps trying, and `connected` turns true when it works." } : {}),
+    }) : {};
     return {
-      room: roomId, roomName, host: isHost, ...(isHost ? { invite: invite() } : {}), ...appInfo, reach: reach(), you: me.name, people: [...people.values()], agents,
+      room: roomId, roomName, host: isHost, ...(isHost ? { invite: invite() } : {}), ...appInfo, ...reachInfo, reach: reach(), you: me.name, people: [...people.values()], agents,
       liveSync: s ? { on: s.enabled, conflicts: s.conflicts.map((c) => c.file) } : { on: false, available: false },
     };
   }
@@ -1371,6 +1440,9 @@ export async function startHelper(opts) {
 
   return {
     port, me, lan, stop, watcher, config, reach, tunnelReady,
+    // Joiners: resolves once the room is reached; why it isn't, meanwhile.
+    roomReached, roomProblem,
+    get connected() { return state.connected; },
     get hostApp() { return hostApp(); },
     get roomName() { return roomName; },
     get invite() { return invite(); },

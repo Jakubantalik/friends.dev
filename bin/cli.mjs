@@ -494,6 +494,8 @@ async function run(args, { joining }) {
     // Joined over the host's network: the link to their app arrives once
     // their tunnel is up (and changes if it restarts).
     onAppLink: joining ? (url) => appLinkArrived(url) : null,
+    // Joined, but the room couldn't be reached at first: say when it is.
+    onRoomReached: joining ? () => roomReachedLate() : null,
     copySince,
     // --as <id>: be the person with that id in the room (a browser tab), so
     // you and your agent are one row in the room.
@@ -539,6 +541,14 @@ async function run(args, { joining }) {
   // comes later (or changes) is printed when it does.
   let bannerDone = false;
   let shownAppLink = null;
+  let bannerUnreached = false;
+  function roomReachedLate() {
+    if (!bannerDone || !bannerUnreached) return;
+    bannerUnreached = false;
+    log("");
+    log(`  ${c.green("✓")} ${c.bold("Connected to the room")}`);
+    if (started?.hostApp) appLinkArrived(started.hostApp);
+  }
   function appLinkArrived(url) {
     if (!bannerDone || !url || url === shownAppLink) return;
     shownAppLink = url;
@@ -564,13 +574,27 @@ async function run(args, { joining }) {
     log(c.dim("\n  Opening a Cloudflare tunnel so teammates can join from anywhere…"));
     await Promise.race([helper.tunnelReady, new Promise((r) => setTimeout(r, 45000))]);
   }
+  // Joining: give the room a few seconds, so the banner says whether it
+  // worked instead of "live" over an address that doesn't answer.
+  if (joining) await Promise.race([helper.roomReached, new Promise((r) => setTimeout(r, 8000))]);
+  const unreached = joining && !helper.connected;
   log("");
-  let where = helper.reach() === "anywhere" && !joining ? "local room, open through a tunnel" : "local room";
+  let where = joining ? "room" : helper.reach() === "anywhere" ? "local room, open through a tunnel" : "local room";
   const shownName = joining ? helper.roomName : roomName;
-  log(`  ${c.pink("●")} ${c.bold("Friends.dev is live")}  ${shownName ? c.bold(shownName) + "  " : ""}${c.dim(`${joining ? "joined " : ""}${where} ${roomId}`)}`);
+  if (unreached) {
+    // Not in the room (yet): say why, and that it keeps trying. The app
+    // link goes through the same address, so it waits for the room.
+    bannerUnreached = true;
+    log(`  ${c.pink("●")} ${c.bold("Friends.dev is running")}  ${c.dim(`not connected to room ${roomId} yet`)}`);
+    const why = helper.roomProblem();
+    if (why) log(`  ${why}`);
+    log(c.dim(`  Still trying every few seconds; “Connected to the room” shows up here when it works.${helper.hostApp ? " The link to the host's app goes through the same address, so it comes then too." : ""}`));
+  } else log(`  ${c.pink("●")} ${c.bold("Friends.dev is live")}  ${shownName ? c.bold(shownName) + "  " : ""}${c.dim(`${joining ? "joined " : ""}${where} ${roomId}`)}`);
   // Joined a teammate's tunnel: their app, live, is one link away. Agents
   // and people should open that, not this helper's status page.
-  if (joining && helper.hostApp) {
+  if (unreached) {
+    // (Printed with "Connected to the room", when it is.)
+  } else if (joining && helper.hostApp) {
     // Agents read this banner: "run the app" means this link, not a local
     // install of the copy.
     let seeApp = "— the host's app, live, with everyone's cursors and comments. Open it in a browser:";
